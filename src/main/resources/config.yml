@@ -20,7 +20,7 @@ wheel:
   pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
   head-size: 0.55             # head size as a share of the gap between heads (bigger = chunkier heads)
   mob-size: 0.45              # mob height as a fraction of the wheel radius (keeps mob and wheel in proportion)
-  mob: random                 # mob in the middle: a key from "mobs:" below, "random" (a different one each spin, real or test) or "none"
+  mob: random                 # what floats in the middle: random (a different block each spin, real or test), a key from "mobs:" below, or "none"
 
 effects:
   title: true                 # title screen for participants + host
@@ -30,9 +30,11 @@ effects:
   beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = the mob never attacks
   beam-lock-progress: 0.8     # when the beam stops hopping and locks on the winner (0.8 = last 20% of the spin)
 
-# Mobs that can float in the middle of the wheel. Pick one with wheel.mob or /giveaway mob <name>.
+# What floats in the middle of the wheel (a block, or any mob you add). Pick one with wheel.mob or /giveaway mob <name>.
 # Preview any of them with /giveaway test 12 <name>. They are cosmetic (no AI, invincible, silent);
 # their "attack" is only particles and sounds and never hurts anything.
+#   block      a block/item name (GOLD_BLOCK, DIAMOND_BLOCK, ...) shown spinning instead of a mob
+#   rainbow    beam only: true = colors flow along the beam and keep changing
 #   type       any spawnable living mob (e.g. BLAZE, ZOMBIE, SLIME, VILLAGER)
 #   scale      size multiplier on top of wheel.mob-size (1.0 = standard; 1.3 = a bit bigger, 0.8 = a bit smaller)
 #   baby       true = baby version, for mobs that have one (zombie, villager, ...); scale still applies
@@ -48,107 +50,38 @@ effects:
 #   sound      sound played to participants on each attack (empty for none)
 #   enabled    false to hide it from random/commands
 mobs:
-  elder_guardian:
-    type: ELDER_GUARDIAN
+  gold_block:
+    block: GOLD_BLOCK
     scale: 1.0
-    glow: true
-    glow-color: random
     attack: beam
+    rainbow: true
     particle: DUST
-    color: "#5CE6E6"
-    color-end: "#FF4A3A"
-    sound: entity.guardian.attack
-  guardian:
-    type: GUARDIAN
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: beam
-    particle: DUST
-    color: "#7CFFB0"
-    color-end: "#FFD24A"
-    sound: entity.guardian.attack
-  blaze:
-    type: BLAZE
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: projectile
-    particle: FLAME
-    impact: EXPLOSION
-    thickness: 2
-    interval: 10
-    sound: entity.blaze.shoot
-  ghast:
-    type: GHAST
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: projectile
-    particle: FLAME
-    impact: EXPLOSION
-    thickness: 6
-    interval: 16
-    sound: entity.ghast.shoot
-  warden:
-    type: WARDEN
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: sonic
-    particle: SONIC_BOOM
-    color: "#2EC4B6"
-    interval: 20
-    sound: entity.warden.sonic_boom
-  enderman:
-    type: ENDERMAN
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: beam
-    particle: PORTAL
-    thickness: 4
-    sound: entity.enderman.stare
-  witch:
-    type: WITCH
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: projectile
-    particle: WITCH
-    impact: WITCH
-    thickness: 3
-    interval: 10
-    sound: entity.witch.throw
-  breeze:
-    type: BREEZE
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: projectile
-    particle: CLOUD
-    impact: GUST
-    thickness: 3
-    interval: 12
-    sound: entity.breeze.shoot
-  evoker:
-    type: EVOKER
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: lightning
-    particle: ELECTRIC_SPARK
-    thickness: 2
-    sound: entity.evoker.cast_spell
-  snowman:
-    type: SNOW_GOLEM
-    scale: 1.0
-    glow: true
-    glow-color: random
-    attack: beam
-    particle: ITEM_SNOWBALL
     thickness: 1
-    sound: entity.snow_golem.shoot
+    sound: entity.guardian.attack
+  diamond_block:
+    block: DIAMOND_BLOCK
+    scale: 1.0
+    attack: beam
+    rainbow: true
+    particle: DUST
+    thickness: 1
+    sound: entity.guardian.attack
+  beacon:
+    block: BEACON
+    scale: 1.0
+    attack: beam
+    rainbow: true
+    particle: DUST
+    thickness: 1
+    sound: entity.guardian.attack
+  emerald_block:
+    block: EMERALD_BLOCK
+    scale: 1.0
+    attack: beam
+    rainbow: true
+    particle: DUST
+    thickness: 1
+    sound: entity.guardian.attack
 
 log:
   enabled: true               # plugins/SimpleGiveaway/giveaways.log

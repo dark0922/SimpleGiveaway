@@ -1,6 +1,7 @@
 package dev.simplegiveaway;
 
 import org.bukkit.Color;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -18,7 +19,8 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public record MobPreset(String key, EntityType type, double scale, boolean glow, Attack attack,
                         Particle particle, Particle impact, Color color, Color colorEnd,
-                        int thickness, int interval, String sound, boolean baby, String glowColor) {
+                        int thickness, int interval, String sound, boolean baby, String glowColor,
+                        String block, boolean rainbow) {
 
     private static String lastRandom = "";
 
@@ -31,16 +33,29 @@ public record MobPreset(String key, EntityType type, double scale, boolean glow,
         if (s == null || !s.getBoolean("enabled", true)) {
             return null;
         }
+        // "block: GOLD_BLOCK" shows a spinning block instead of a mob.
+        String block = s.getString("block", "");
         EntityType type;
-        try {
-            type = EntityType.valueOf(String.valueOf(s.getString("type", "ELDER_GUARDIAN")).toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("mobs." + key + ": unknown entity type '" + s.getString("type") + "'");
-            return null;
-        }
-        if (!type.isSpawnable() || !type.isAlive()) {
-            plugin.getLogger().warning("mobs." + key + ": " + type + " can't be used (must be a spawnable living mob)");
-            return null;
+        if (block != null && !block.isBlank()) {
+            Material material = Material.matchMaterial(block);
+            if (material == null || !material.isItem()) {
+                plugin.getLogger().warning("mobs." + key + ": unknown block '" + block + "'");
+                return null;
+            }
+            block = material.name();
+            type = EntityType.ARMOR_STAND;
+        } else {
+            block = "";
+            try {
+                type = EntityType.valueOf(String.valueOf(s.getString("type", "ELDER_GUARDIAN")).toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("mobs." + key + ": unknown entity type '" + s.getString("type") + "'");
+                return null;
+            }
+            if (!type.isSpawnable() || !type.isAlive()) {
+                plugin.getLogger().warning("mobs." + key + ": " + type + " can't be used (must be a spawnable living mob)");
+                return null;
+            }
         }
         Attack attack;
         try {
@@ -57,7 +72,8 @@ public record MobPreset(String key, EntityType type, double scale, boolean glow,
                 attack, particle, impact, color, colorEnd,
                 Math.max(1, Math.min(12, s.getInt("thickness", 1))),
                 Math.max(4, s.getInt("interval", 12)), sound == null ? "" : sound, s.getBoolean("baby", false),
-                String.valueOf(s.getString("glow-color", "random")));
+                String.valueOf(s.getString("glow-color", "random")),
+                block, s.getBoolean("rainbow", false));
     }
 
     /** Keys of every enabled, valid mob in the config. */

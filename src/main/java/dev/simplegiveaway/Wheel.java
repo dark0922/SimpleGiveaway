@@ -177,7 +177,9 @@ public final class Wheel {
             extras.add(spawnStand(loc, new ItemStack(pointer)));
         }
 
-        if (preset != null) {
+        if (preset != null && !preset.block().isEmpty()) {
+            spawnBlock();
+        } else if (preset != null) {
             Entity entity = null;
             try {
                 entity = world.spawnEntity(center, preset.type());
@@ -234,6 +236,37 @@ public final class Wheel {
         }
     }
 
+    /** A spinning block (e.g. gold block) in the middle instead of a mob. */
+    private void spawnBlock() {
+        Material material = Material.matchMaterial(preset.block());
+        double size = radius * plugin.getConfig().getDouble("wheel.mob-size", 0.45) * preset.scale();
+        double scale = Math.max(0.3, Math.min(6.0, size / 0.625)); // a block helmet is 0.625 blocks wide
+        appliedScale = scale;
+        Location loc = center.clone();
+        loc.setY(loc.getY() - 1.72 * scale);
+        loc.setYaw(yaw);
+        ArmorStand stand = world.spawn(loc, ArmorStand.class, a -> {
+            a.setInvisible(true);
+            a.setGravity(false);
+            a.setMarker(true);
+            a.setInvulnerable(true);
+            a.setSilent(true);
+            a.setPersistent(false);
+            a.setBasePlate(false);
+            a.setArms(false);
+            a.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
+            AttributeInstance sc = a.getAttribute(Attribute.SCALE);
+            if (sc != null) {
+                sc.setBaseValue(scale);
+            }
+            if (material != null && a.getEquipment() != null) {
+                a.getEquipment().setHelmet(new ItemStack(material));
+            }
+        });
+        mob = stand;
+        attacksOn = plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
+    }
+
     /** One-line summary of the mob that was used (shown to /giveaway test and written to the console). */
     public String describeMob() {
         String heads = "heads x" + String.format("%.2f", headScale);
@@ -271,6 +304,10 @@ public final class Wheel {
 
                 for (int i = 0; i < stands.size(); i++) {
                     stands.get(i).teleport(position(i, theta));
+                }
+
+                if (mob instanceof ArmorStand block && mob.isValid()) {
+                    block.setRotation(yaw + ticks * 6f, 0f); // the block spins slowly
                 }
 
                 // The mob's attack: random hops between heads, then lock onto the winner.
@@ -427,9 +464,31 @@ public final class Wheel {
         Location point = from.clone().add(step.clone().multiply(1.5)); // start just outside the mob
         int count = (int) (length / 0.3) - 1;
         for (int i = 0; i < count; i++) {
-            emit(preset.particle(), point, preset.thickness(), preset.thickness() > 1 ? 0.08 : 0, 1.5f, color);
+            Color pointColor = color;
+            if (preset.rainbow()) {
+                // colors flow along the beam and change over time
+                pointColor = hsv(((i * 0.035 + beamAge * 0.04) % 1.0 + 1.0) % 1.0);
+            }
+            emit(preset.particle(), point, preset.thickness(), preset.thickness() > 1 ? 0.08 : 0, 1.5f, pointColor);
             point.add(step);
         }
+    }
+
+    /** Fully saturated color for a hue between 0 and 1. */
+    private static Color hsv(double hue) {
+        double h = hue * 6.0;
+        int sector = (int) Math.floor(h) % 6;
+        double f = h - Math.floor(h);
+        int up = (int) Math.round(255 * f);
+        int down = 255 - up;
+        return switch (sector) {
+            case 0 -> Color.fromRGB(255, up, 0);
+            case 1 -> Color.fromRGB(down, 255, 0);
+            case 2 -> Color.fromRGB(0, 255, up);
+            case 3 -> Color.fromRGB(0, down, 255);
+            case 4 -> Color.fromRGB(up, 0, 255);
+            default -> Color.fromRGB(255, 0, down);
+        };
     }
 
     /** A thin continuous line of colored dust from the mob to the head. */
