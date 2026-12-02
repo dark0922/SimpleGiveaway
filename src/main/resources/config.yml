@@ -15,7 +15,7 @@ wheel:
   min-slots: 18             # with few entrants, heads repeat so the ring still looks full
   radius: 9.0               # blocks
   distance: 16.0            # blocks in front of whoever runs /gclose
-  height: 3.0                 # extra blocks the whole wheel floats above the ground
+  height: 1.0                 # extra blocks the whole wheel floats above the ground
   head-offset: 1.72           # tweak if heads sit too high or low on the ring
   pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
   mob: elder_guardian         # mob in the middle: a key from "mobs:" below, "random" (new one each giveaway) or "none"
@@ -179,5 +179,5 @@ messages:
   mob-unknown: "<prefix><red>Unknown mob '<mob>'. Options: <white><mobs>"
   mob-set: "<prefix><green>Wheel mob set to <yellow><mob><green>."
   reloaded: "<prefix><green>Config reloaded."
-  test-started: "<prefix><gray>Testing the wheel with <count> fake entrants."
+  test-started: "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."
   help: "<prefix><gold>Giveaway commands<newline><yellow>/gstart [prize]<gray> start | <yellow>/genter<gray> enter | <yellow>/gwithdraw<gray> leave | <yellow>/gstatus<newline><yellow>/gclose<gray> lock + spin | <yellow>/gcancel<gray> | <yellow>/gremove <player>"

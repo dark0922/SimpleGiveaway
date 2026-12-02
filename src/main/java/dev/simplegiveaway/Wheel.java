@@ -58,6 +58,8 @@ public final class Wheel {
     // The mob in the middle and its attack (all cosmetic: particles and sounds only).
     private final MobPreset preset;
     private LivingEntity mob;
+    private boolean mobFailed;
+    private double appliedScale = 1.0;
     private Team glowTeam;
     private String glowEntry;
     private static final NamedTextColor[] GLOW_COLORS = {
@@ -166,8 +168,13 @@ public final class Wheel {
         }
 
         if (preset != null) {
-            Entity entity = world.spawnEntity(center, preset.type());
-            if (entity instanceof LivingEntity living) {
+            Entity entity = null;
+            try {
+                entity = world.spawnEntity(center, preset.type());
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("Could not spawn the wheel mob " + preset.type() + ": " + e.getMessage());
+            }
+            if (entity != null && entity.isValid() && entity instanceof LivingEntity living) {
                 mob = living;
                 living.setAI(false);           // cosmetic only: it never moves, attacks or curses anyone
                 living.setGravity(false);
@@ -188,6 +195,13 @@ public final class Wheel {
                 AttributeInstance scale = living.getAttribute(Attribute.SCALE);
                 if (scale != null) {
                     scale.setBaseValue(preset.scale());
+                    // Never let a big mob crowd the heads: shrink it until it fits inside 60% of the ring's diameter.
+                    double maxSize = radius * 1.2;
+                    double size = Math.max(living.getBoundingBox().getHeight(), living.getBoundingBox().getWidthX());
+                    if (size > maxSize && size > 0) {
+                        scale.setBaseValue(preset.scale() * maxSize / size);
+                    }
+                    appliedScale = scale.getValue();
                 }
                 // Center it on the wheel by its (scaled) height, facing the host.
                 Location loc = center.clone();
@@ -195,11 +209,28 @@ public final class Wheel {
                 loc.setYaw(yaw);
                 loc.setPitch(0f);
                 living.teleport(loc);
-            } else if (entity != null) {
-                entity.remove();
+            } else {
+                if (entity != null && entity.isValid()) {
+                    entity.remove();
+                }
+                mobFailed = true;
+                plugin.getLogger().warning("The wheel mob (" + preset.key() + ") did not spawn. Another plugin "
+                        + "(for example region/WorldGuard mob-spawn protection) may be blocking mob spawns here.");
             }
             attacksOn = mob != null && plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
         }
+    }
+
+    /** One-line summary of the mob that was used (shown to /giveaway test and written to the console). */
+    public String describeMob() {
+        if (preset == null) {
+            return "no mob";
+        }
+        if (mobFailed) {
+            return "mob " + preset.key() + " FAILED to spawn (see console)";
+        }
+        return "mob " + preset.key() + " (" + preset.attack().name().toLowerCase() + ", scale "
+                + String.format("%.2f", appliedScale) + ")";
     }
 
     public void spin(int totalTicks, Supplier<Collection<Player>> audience, boolean sounds, Runnable onLanded) {

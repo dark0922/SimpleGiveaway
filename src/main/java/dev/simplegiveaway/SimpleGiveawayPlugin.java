@@ -24,6 +24,9 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
         fireworkKey = new NamespacedKey(this, "firework");
         manager = new GiveawayManager(this);
         removeLeftoverWheels();
+        getLogger().info("SimpleGiveaway " + getPluginMeta().getVersion() + " loaded. Wheel mob: "
+                + getConfig().getString("wheel.mob", "elder_guardian") + ". Available mobs: "
+                + String.join(", ", MobPreset.keys(this, getConfig())));
 
         GiveawayCommand handler = new GiveawayCommand(this);
         for (String name : List.of("giveaway", "gstart", "genter", "gwithdraw", "gstatus", "gclose", "gcancel", "gremove")) {

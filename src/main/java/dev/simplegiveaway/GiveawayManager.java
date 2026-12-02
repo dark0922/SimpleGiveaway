@@ -243,8 +243,11 @@ public final class GiveawayManager {
         }
         Entrant winner = all.get(ThreadLocalRandom.current().nextInt(all.size()));
         msg().send(player, "test-started", "count", String.valueOf(count));
+        // Exactly the same sequence as a real /gclose; only the entrants are fake and only the tester sees titles/sounds.
         runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null, true, mobKey);
+                List.of(player.getUniqueId()), null, mobKey,
+                info -> player.sendMessage(net.kyori.adventure.text.Component.text("[Giveaway] " + info,
+                        net.kyori.adventure.text.format.NamedTextColor.GRAY)));
     }
 
     public List<String> entryNames() {
@@ -304,15 +307,15 @@ public final class GiveawayManager {
     /** Builds the wheel, spins it, then announces the winner. Shared by real giveaways and /giveaway test. */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
                              String prizeText, Collection<UUID> notify, Runnable after) {
-        runSequence(spot, all, winner, audience, prizeText, notify, after, false, null);
+        runSequence(spot, all, winner, audience, prizeText, notify, after, null, null);
     }
 
-    /** exactCount (used by /giveaway test) skips the min-slots padding so the head count matches what was typed. */
+    /** mobOverride and info are only used by /giveaway test (preview a specific mob; report what ran). */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
-                             String prizeText, Collection<UUID> notify, Runnable after, boolean exactCount,
-                             String mobOverride) {
+                             String prizeText, Collection<UUID> notify, Runnable after, String mobOverride,
+                             java.util.function.Consumer<String> info) {
         int ringMax = Math.max(3, cfg().getInt("wheel.ring-size", 12));
-        int minSlots = exactCount ? 2 : Math.max(3, cfg().getInt("wheel.min-slots", 8));
+        int minSlots = Math.max(3, cfg().getInt("wheel.min-slots", 8));
         final List<Entrant> ring = buildRing(all, winner, ringMax, minSlots);
 
         List<Integer> winnerSlots = new ArrayList<>();
@@ -333,6 +336,12 @@ public final class GiveawayManager {
             MobPreset preset = MobPreset.choose(plugin, cfg(), mobOverride != null ? mobOverride : cfg().getString("wheel.mob", "elder_guardian"));
             Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset);
             wheel.spawn(heads);
+            String report = "Wheel: " + ring.size() + " heads (" + all.size() + " entrants), radius "
+                    + cfg().getDouble("wheel.radius", 2.2) + ", " + wheel.describeMob();
+            plugin.getLogger().info(report);
+            if (info != null) {
+                info.accept(report);
+            }
 
             Component spinning = msg().get("spinning");
             for (Player p : audience.get()) {
