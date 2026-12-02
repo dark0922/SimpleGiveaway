@@ -1,5 +1,9 @@
 # Simple Giveaway - config.yml
 # Messages use MiniMessage (https://docs.advntr.dev/minimessage/format.html)
+# The plugin keeps this file up to date: missing settings are added and old default values are refreshed
+# on startup (a backup is made first). Settings you changed are never overwritten.
+
+config-version: 2
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this

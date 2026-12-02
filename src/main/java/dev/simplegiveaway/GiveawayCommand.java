@@ -96,7 +96,12 @@ public final class GiveawayCommand implements TabExecutor {
             case "reload" -> {
                 if (!has(sender, "giveaway.admin")) return true;
                 plugin.reloadConfig();
+                List<String> notes = ConfigUpdater.run(plugin);
                 msg.send(sender, "reloaded");
+                for (String note : notes) {
+                    sender.sendMessage(net.kyori.adventure.text.Component.text("[Giveaway] " + note,
+                            net.kyori.adventure.text.format.NamedTextColor.YELLOW));
+                }
             }
             case "test" -> {
                 if (!has(sender, "giveaway.admin")) return true;

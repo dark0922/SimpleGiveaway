@@ -20,6 +20,7 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ConfigUpdater.run(this);
         msg = new Msg(this);
         fireworkKey = new NamespacedKey(this, "firework");
         manager = new GiveawayManager(this);
