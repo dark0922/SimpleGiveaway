@@ -1,0 +1,64 @@
+# Simple Giveaway - config.yml
+# Messages use MiniMessage (https://docs.advntr.dev/minimessage/format.html)
+
+settings:
+  minimum-entries: 2          # /gclose fails (giveaway stays open) below this
+  countdown-seconds: 5        # the 5 4 3 2 1 before entries lock
+  lock-delay-ticks: 30        # pause between "Entries Locked" and the spin (20 ticks = 1s)
+  spin-seconds: 8
+  despawn-delay-seconds: 6    # how long the wheel stays after it lands
+  auto-cancel-minutes: 120    # cancels a forgotten open giveaway; 0 = never
+  bedrock-prefix: "."         # stripped from Bedrock names in announcements
+
+wheel:
+  ring-size: 12               # max heads on the wheel (a sample is shown if more enter)
+  min-slots: 8                # with few entrants, heads repeat so the ring still looks full
+  radius: 2.2                 # blocks
+  distance: 5.0               # blocks in front of whoever runs /gclose
+  head-offset: 1.72           # tweak if heads sit too high or low on the ring
+  pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
+
+effects:
+  title: true                 # title screen for participants + host
+  sounds: true                # ticks and fanfare for participants + host
+  fireworks: true             # visible to everyone nearby, never damages
+  firework-count: 5
+
+log:
+  enabled: true               # plugins/SimpleGiveaway/giveaways.log
+
+messages:
+  prefix: "<gray>[<gold>Giveaway</gold>]</gray> "
+  no-permission: "<prefix><red>You don't have permission to do that."
+  players-only: "<prefix><red>Only players can use that."
+  no-giveaway: "<prefix><red>There is no giveaway running."
+  already-running: "<prefix><red>A giveaway is already running."
+  start-broadcast: "<prefix><yellow>Giveaway for <white><prize></white> has started! Type <gold>/genter</gold> to enter the giveaway."
+  start-broadcast-noprize: "<prefix><yellow>A giveaway has started! Type <gold>/genter</gold> to enter the giveaway."
+  entered: "<prefix><green>You entered the giveaway! (<count> entries)"
+  withdrew: "<prefix><yellow>You left the giveaway."
+  already-entered: "<prefix><red>You're already in this giveaway."
+  not-entered: "<prefix><red>You haven't entered this giveaway."
+  host-cannot-enter: "<prefix><red>You're hosting this giveaway, so you can't enter."
+  entries-locked: "<prefix><red>Entries are locked."
+  not-enough: "<prefix><red>Not enough entries to start (<count>/<min>). The giveaway stays open."
+  lock-failed: "<prefix><red>Giveaway failed to start: not enough entries (<count>/<min>). Entries are open again."
+  too-late: "<prefix><red>It's too late to do that."
+  closing: "<prefix><yellow>Giveaway Entry Closing in <gold><seconds></gold>!"
+  locked: "<prefix><green>All Entries are Locked! Good Luck!"
+  spinning: "<prefix><gold><bold>Spinning Wheel NOW!"
+  win-title: "<gold><bold><winner> won!"
+  win-subtitle: "<yellow><prize>"
+  win-chat: "<prefix><gold>Congrats <winner>! <winner> won <prize>!"
+  win-chat-noprize: "<prefix><gold>Congrats <winner>! <winner> won!"
+  host-note: "<prefix><gray><winner> won. Give them the prize."
+  winner-offline: "<prefix><red><winner> won but is offline. <gray>Your call: wait for them, or start a new giveaway."
+  cancelled: "<prefix><red>The giveaway was cancelled."
+  cancelled-auto: "<prefix><red>The giveaway was cancelled automatically because it ran too long."
+  removed: "<prefix><yellow>Removed <player> from the giveaway."
+  unknown-player: "<prefix><red><player> isn't in this giveaway."
+  status: "<prefix><gray>State: <white><state> <gray>| Host: <white><host> <gray>| Prize: <white><prize> <gray>| Entries: <white><count>"
+  status-entries: "<prefix><gray>Entrants: <white><names>"
+  reloaded: "<prefix><green>Config reloaded."
+  test-started: "<prefix><gray>Testing the wheel with <count> fake entrants."
+  help: "<prefix><gold>Giveaway commands<newline><yellow>/gstart [prize]<gray> start | <yellow>/genter<gray> enter | <yellow>/gwithdraw<gray> leave | <yellow>/gstatus<newline><yellow>/gclose<gray> lock + spin | <yellow>/gcancel<gray> | <yellow>/gremove <player>"

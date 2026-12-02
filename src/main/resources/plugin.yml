@@ -1,0 +1,46 @@
+name: SimpleGiveaway
+version: ${version}
+main: dev.simplegiveaway.SimpleGiveawayPlugin
+api-version: '26.2'
+description: A simple manual giveaway with a spinning wheel of player heads.
+softdepend: [floodgate, Geyser-Spigot]
+
+commands:
+  giveaway:
+    description: Giveaway commands
+    usage: /giveaway <start|enter|withdraw|status|close|cancel|remove|reload|test>
+  gstart:
+    description: Start a giveaway (optional prize text)
+    usage: /gstart [prize text]
+  genter:
+    description: Enter the current giveaway
+    usage: /genter
+  gwithdraw:
+    description: Leave the current giveaway
+    usage: /gwithdraw
+  gstatus:
+    description: Show the current giveaway
+    usage: /gstatus
+  gclose:
+    description: Close entries and spin the wheel
+    usage: /gclose
+  gcancel:
+    description: Cancel the current giveaway
+    usage: /gcancel
+  gremove:
+    description: Remove a player from the giveaway
+    usage: /gremove <player>
+
+permissions:
+  giveaway.enter:
+    description: Enter, withdraw and check the giveaway
+    default: true
+  giveaway.host:
+    description: Start giveaways and control your own
+    default: op
+  giveaway.manage:
+    description: Control any giveaway (backup for the host)
+    default: op
+  giveaway.admin:
+    description: Reload the config and run the wheel test
+    default: op

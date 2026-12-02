@@ -1,0 +1,68 @@
+package dev.simplegiveaway;
+
+import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.List;
+
+public final class SimpleGiveawayPlugin extends JavaPlugin {
+    public static final String WHEEL_TAG = "simplegiveaway_wheel";
+
+    private GiveawayManager manager;
+    private Msg msg;
+    private NamespacedKey fireworkKey;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        msg = new Msg(this);
+        fireworkKey = new NamespacedKey(this, "firework");
+        manager = new GiveawayManager(this);
+        removeLeftoverWheels();
+
+        GiveawayCommand handler = new GiveawayCommand(this);
+        for (String name : List.of("giveaway", "gstart", "genter", "gwithdraw", "gstatus", "gclose", "gcancel", "gremove")) {
+            PluginCommand command = getCommand(name);
+            if (command != null) {
+                command.setExecutor(handler);
+                command.setTabCompleter(handler);
+            }
+        }
+        Bukkit.getPluginManager().registerEvents(new FireworkListener(fireworkKey), this);
+    }
+
+    @Override
+    public void onDisable() {
+        if (manager != null) {
+            manager.shutdown();
+        }
+        removeLeftoverWheels();
+    }
+
+    /** Wheel stands are non-persistent, but this also clears any left in loaded chunks. */
+    private void removeLeftoverWheels() {
+        for (World world : Bukkit.getWorlds()) {
+            for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
+                if (stand.getScoreboardTags().contains(WHEEL_TAG)) {
+                    stand.remove();
+                }
+            }
+        }
+    }
+
+    public GiveawayManager manager() {
+        return manager;
+    }
+
+    public Msg msg() {
+        return msg;
+    }
+
+    public NamespacedKey fireworkKey() {
+        return fireworkKey;
+    }
+}
