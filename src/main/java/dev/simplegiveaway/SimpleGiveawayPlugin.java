@@ -4,7 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
-import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
@@ -15,6 +15,7 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
     private GiveawayManager manager;
     private Msg msg;
     private NamespacedKey fireworkKey;
+    private int activeWheels;
 
     @Override
     public void onEnable() {
@@ -33,6 +34,7 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
             }
         }
         Bukkit.getPluginManager().registerEvents(new FireworkListener(fireworkKey), this);
+        Bukkit.getPluginManager().registerEvents(new CurseGuard(this), this);
     }
 
     @Override
@@ -46,12 +48,24 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
     /** Wheel stands are non-persistent, but this also clears any left in loaded chunks. */
     private void removeLeftoverWheels() {
         for (World world : Bukkit.getWorlds()) {
-            for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
-                if (stand.getScoreboardTags().contains(WHEEL_TAG)) {
-                    stand.remove();
+            for (Entity entity : world.getEntities()) {
+                if (entity.getScoreboardTags().contains(WHEEL_TAG)) {
+                    entity.remove();
                 }
             }
         }
+    }
+
+    public void wheelStarted() {
+        activeWheels++;
+    }
+
+    public void wheelEnded() {
+        activeWheels = Math.max(0, activeWheels - 1);
+    }
+
+    public boolean wheelActive() {
+        return activeWheels > 0;
     }
 
     public GiveawayManager manager() {

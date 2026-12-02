@@ -11,18 +11,22 @@ settings:
   bedrock-prefix: "."         # stripped from Bedrock names in announcements
 
 wheel:
-  ring-size: 12               # max heads on the wheel (a sample is shown if more enter)
-  min-slots: 8                # with few entrants, heads repeat so the ring still looks full
-  radius: 2.2                 # blocks
-  distance: 5.0               # blocks in front of whoever runs /gclose
+  ring-size: 24             # max heads on the wheel (a sample is shown if more enter)
+  min-slots: 18             # with few entrants, heads repeat so the ring still looks full
+  radius: 6.0               # blocks
+  distance: 11.0            # blocks in front of whoever runs /gclose
+  height: 3.0                 # extra blocks the whole wheel floats above the ground
   head-offset: 1.72           # tweak if heads sit too high or low on the ring
   pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
+  elder-guardian: true        # floating elder guardian in the middle of the wheel (cosmetic, no AI)
 
 effects:
   title: true                 # title screen for participants + host
   sounds: true                # ticks and fanfare for participants + host
   fireworks: true             # visible to everyone nearby, never damages
   firework-count: 5
+  beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = no beam at all
+  beam-lock-progress: 0.8     # when the beam stops hopping and locks on the winner (0.8 = last 20% of the spin)
 
 log:
   enabled: true               # plugins/SimpleGiveaway/giveaways.log

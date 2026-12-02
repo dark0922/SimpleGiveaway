@@ -1,10 +1,12 @@
 package dev.simplegiveaway;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.ElderGuardian;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -13,12 +15,20 @@ import org.bukkit.util.Vector;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 
 /**
- * A vertical ring of player heads floating in front of the host. The winner is decided before the
- * wheel is built; the animation only eases the ring to a stop with that slot under the pointer.
- * Armor stands are used (rather than display entities) because they show up reliably for Bedrock.
+ * A vertical ring of player heads floating in front of the host, with an elder guardian in the
+ * middle. The winner is decided before the wheel is built; the animation only eases the ring to a
+ * stop with that slot on top.
+ *
+ * While the wheel spins the guardian's beam hops between random heads, slower as the wheel slows.
+ * Near the end (effects.beam-lock-progress) it locks onto the winning head and stays on it until
+ * the wheel finishes, so it looks like the guardian is picking the winner.
+ *
+ * Armor stands are used for the heads (rather than display entities) because they show up reliably
+ * for Bedrock players.
  */
 public final class Wheel {
     private final SimpleGiveawayPlugin plugin;
@@ -33,6 +43,18 @@ public final class Wheel {
     private final List<ArmorStand> stands = new ArrayList<>();
     private final List<ArmorStand> extras = new ArrayList<>();
     private BukkitRunnable task;
+    private double finalTheta;
+    private boolean active;
+
+    // Elder guardian + beam. Two invisible "target" stands alternate so every hop changes the
+    // beam's target, which restarts the beam's charge-up on the client (it looks like a new shot).
+    private ElderGuardian guardian;
+    private ArmorStand targetA;
+    private ArmorStand targetB;
+    private ArmorStand beamCurrent;
+    private int beamSlot = -1;
+    private boolean beamOn;
+    private boolean locked;
 
     public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot) {
         this.plugin = plugin;
@@ -50,10 +72,11 @@ public final class Wheel {
         dir.normalize();
 
         this.center = origin.clone().add(dir.clone().multiply(distance));
-        this.center.setY(origin.getY() + radius + 0.6);
+        double lift = plugin.getConfig().getDouble("wheel.height", 3.0);
+        this.center.setY(origin.getY() + radius + 0.6 + lift);
         this.right = new Vector(-dir.getZ(), 0, dir.getX());
         Location facing = center.clone();
-        facing.setDirection(dir.clone().multiply(-1)); // heads face the host
+        facing.setDirection(dir.clone().multiply(-1)); // heads and guardian face the host
         this.yaw = facing.getYaw();
     }
 
@@ -73,6 +96,13 @@ public final class Wheel {
         return loc;
     }
 
+    /** The visual center of a head (the stand's feet are headOffset below it). */
+    private Location headCenter(int slot, double theta) {
+        Location loc = position(slot, theta);
+        loc.setY(loc.getY() + headOffset);
+        return loc;
+    }
+
     private ArmorStand spawnStand(Location loc, ItemStack helmet) {
         return world.spawn(loc, ArmorStand.class, stand -> {
             stand.setInvisible(true);
@@ -84,13 +114,16 @@ public final class Wheel {
             stand.setBasePlate(false);
             stand.setArms(false);
             stand.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
-            if (stand.getEquipment() != null) {
+            if (helmet != null && stand.getEquipment() != null) {
                 stand.getEquipment().setHelmet(helmet);
             }
         });
     }
 
     public void spawn(List<ItemStack> heads) {
+        active = true;
+        plugin.wheelStarted();
+
         for (int i = 0; i < slots; i++) {
             stands.add(spawnStand(position(i, 0), heads.get(i)));
         }
@@ -102,26 +135,74 @@ public final class Wheel {
             loc.setYaw(yaw);
             extras.add(spawnStand(loc, new ItemStack(pointer)));
         }
+
+        if (plugin.getConfig().getBoolean("wheel.elder-guardian", true)) {
+            Location loc = center.clone();
+            loc.setY(loc.getY() - 1.0); // the elder guardian is about 2 blocks tall; center it on the wheel
+            loc.setYaw(yaw);
+            loc.setPitch(0f);
+            guardian = world.spawn(loc, ElderGuardian.class, g -> {
+                g.setAI(false);          // cosmetic only: it never moves, attacks or curses anyone
+                g.setGravity(false);
+                g.setInvulnerable(true);
+                g.setSilent(true);
+                g.setCollidable(false);
+                g.setPersistent(false);
+                g.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
+            });
+            beamOn = plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
+            if (beamOn) {
+                targetA = spawnStand(center.clone(), null);
+                targetB = spawnStand(center.clone(), null);
+            }
+        }
     }
 
     public void spin(int totalTicks, Supplier<Collection<Player>> audience, boolean sounds, Runnable onLanded) {
         double twoPi = 2 * Math.PI;
         double landing = ((-twoPi * winnerSlot / slots) % twoPi + twoPi) % twoPi;
-        double finalTheta = twoPi * 4 + landing; // four full turns, then settle with the winner on top
+        this.finalTheta = twoPi * 4 + landing; // four full turns, then settle with the winner on top
+        final double target = this.finalTheta;
+        final double lockAt = Math.max(0.3, Math.min(0.95,
+                plugin.getConfig().getDouble("effects.beam-lock-progress", 0.8)));
 
         task = new BukkitRunnable() {
             int ticks = 0;
             int lastSegment = 0;
+            int nextHop = 10;
 
             @Override
             public void run() {
                 ticks++;
                 double progress = Math.min(1.0, ticks / (double) totalTicks);
                 double eased = 1 - Math.pow(1 - progress, 3);
-                double theta = finalTheta * eased;
+                double theta = target * eased;
 
                 for (int i = 0; i < stands.size(); i++) {
                     stands.get(i).teleport(position(i, theta));
+                }
+
+                // Guardian beam: random hops, then lock onto the winner.
+                if (beamOn && guardian != null && guardian.isValid()) {
+                    if (!locked && progress >= lockAt) {
+                        aimAt(winnerSlot, theta);
+                        locked = true;
+                        if (sounds) {
+                            for (Player p : audience.get()) {
+                                p.playSound(p.getLocation(), "entity.guardian.attack", SoundCategory.MASTER, 1f, 0.8f);
+                            }
+                        }
+                    } else if (!locked && ticks >= nextHop) {
+                        ThreadLocalRandom random = ThreadLocalRandom.current();
+                        int slot;
+                        do {
+                            slot = random.nextInt(slots);
+                        } while (slot == beamSlot && slots > 1);
+                        aimAt(slot, theta);
+                        // Hops slow down as the wheel slows: roughly 8 ticks apart at first, 30+ near the end.
+                        nextHop = ticks + 8 + (int) (progress * 24) + random.nextInt(0, 5);
+                    }
+                    followBeam(theta);
                 }
 
                 int segment = (int) Math.floor(theta / (twoPi / slots));
@@ -144,10 +225,69 @@ public final class Wheel {
         task.runTaskTimer(plugin, 1L, 1L);
     }
 
+    /** Points the beam at a slot. Switching to the other target stand restarts the beam's charge-up. */
+    private void aimAt(int slot, double theta) {
+        ArmorStand next = (beamCurrent == targetA) ? targetB : targetA;
+        if (next == null || !next.isValid()) {
+            return;
+        }
+        beamSlot = slot;
+        beamCurrent = next;
+        beamCurrent.teleport(headCenter(slot, theta));
+        guardian.setLaser(false);
+        guardian.setTarget(beamCurrent);
+        guardian.setLaser(true);
+    }
+
+    /** Keeps the beam's target glued to its head while the ring turns. */
+    private void followBeam(double theta) {
+        if (beamCurrent != null && beamCurrent.isValid() && beamSlot >= 0) {
+            beamCurrent.teleport(headCenter(beamSlot, theta));
+        }
+    }
+
+    /**
+     * The wheel has landed. The beam is already locked on the winning head; hold it there for the
+     * given time (effects.beam-seconds), then run the callback. Without a guardian, or with a zero
+     * duration, the callback runs right away.
+     */
+    public void beam(int ticks, boolean sounds, Supplier<Collection<Player>> audience, Runnable after) {
+        if (!beamOn || guardian == null || !guardian.isValid() || ticks <= 0) {
+            stopBeam();
+            after.run();
+            return;
+        }
+        if (!locked) {
+            aimAt(winnerSlot, finalTheta);
+            locked = true;
+        }
+        beamSlot = winnerSlot;
+        followBeam(finalTheta);
+
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            stopBeam();
+            after.run();
+        }, ticks);
+    }
+
+    private void stopBeam() {
+        if (guardian != null && guardian.isValid()) {
+            guardian.setLaser(false);
+            guardian.setTarget(null);
+        }
+        for (ArmorStand s : new ArmorStand[]{targetA, targetB}) {
+            if (s != null && s.isValid()) {
+                s.remove();
+            }
+        }
+        beamCurrent = null;
+    }
+
     public void despawn() {
         if (task != null) {
             task.cancel();
         }
+        stopBeam();
         for (ArmorStand stand : stands) {
             if (stand.isValid()) {
                 stand.remove();
@@ -158,7 +298,14 @@ public final class Wheel {
                 stand.remove();
             }
         }
+        if (guardian != null && guardian.isValid()) {
+            guardian.remove();
+        }
         stands.clear();
         extras.clear();
+        if (active) {
+            active = false;
+            plugin.wheelEnded();
+        }
     }
 }

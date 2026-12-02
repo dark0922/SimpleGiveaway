@@ -335,14 +335,17 @@ public final class GiveawayManager {
             int ticks = Math.max(20, cfg().getInt("settings.spin-seconds", 8) * 20);
             long despawn = Math.max(1L, cfg().getLong("settings.despawn-delay-seconds", 6L) * 20L);
 
-            wheel.spin(ticks, audience, sounds, () -> {
+            int beamTicks = (int) Math.round(cfg().getDouble("effects.beam-seconds", 2.0) * 20);
+
+            // Beam hops between heads while spinning and locks on the winner; hold it after landing, then announce.
+            wheel.spin(ticks, audience, sounds, () -> wheel.beam(beamTicks, sounds, audience, () -> {
                 announce(audience.get(), winner, prizeText, notify);
                 fireworks(wheel.center());
                 if (after != null) {
                     after.run();
                 }
                 Bukkit.getScheduler().runTaskLater(plugin, wheel::despawn, despawn);
-            });
+            }));
         }));
     }
 
