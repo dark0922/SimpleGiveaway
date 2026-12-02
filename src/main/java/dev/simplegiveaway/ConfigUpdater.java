@@ -28,13 +28,12 @@ public final class ConfigUpdater {
             Map.entry("wheel.min-slots", List.of(8)),
             Map.entry("wheel.radius", List.of(2.2, 6.0, 7.5, 9.0)),
             Map.entry("wheel.distance", List.of(5.0, 11.0, 13.0, 16.0)),
-            Map.entry("wheel.height", List.of(3.0)),
-            Map.entry("wheel.mob", List.of("elder_guardian", "gold_block")));
+            Map.entry("wheel.height", List.of(3.0)));
 
     /** Numeric settings checked for "far from the default" (more than 50% off). */
     private static final List<String> WATCHED = List.of(
             "wheel.ring-size", "wheel.min-slots", "wheel.radius", "wheel.distance", "wheel.height",
-            "wheel.mob-size", "wheel.head-size", "settings.spin-seconds", "effects.beam-seconds");
+            "wheel.center-size", "wheel.head-size", "settings.spin-seconds", "effects.beam-seconds");
 
     /** Runs the update and returns human-readable notes (also logged to the console). */
     public static List<String> run(SimpleGiveawayPlugin plugin) {
@@ -65,10 +64,27 @@ public final class ConfigUpdater {
                     }
                 }
             }
-            if (saved < 2 && cfg.contains("mobs", true)) {
-                // The mobs section was replaced by the middle-block list; refresh it from the defaults.
-                cfg.set("mobs", null);
-                notes.add("Replaced the old mobs section with the new default middle-block list");
+            if (saved < 4) {
+                // Old layout: wheel.mob / wheel.mob-size / mobs: / mob-* messages. Move to the new names.
+                String oldChoice = cfg.contains("wheel.mob", true) ? cfg.getString("wheel.mob") : null;
+                var blocks = defaults.getConfigurationSection("center-blocks");
+                String choice = "random";
+                if (oldChoice != null && blocks != null
+                        && (oldChoice.equals("none") || blocks.contains(oldChoice))) {
+                    choice = oldChoice; // e.g. gold_block, diamond_block, none
+                }
+                cfg.set("wheel.center-block", choice);
+                if (cfg.contains("wheel.mob-size", true) && !cfg.contains("wheel.center-size", true)) {
+                    cfg.set("wheel.center-size", cfg.getDouble("wheel.mob-size"));
+                }
+                for (String old : List.of("wheel.mob", "wheel.mob-size", "mobs", "messages.mob-list",
+                        "messages.mob-unknown", "messages.mob-set")) {
+                    if (cfg.contains(old, true)) {
+                        cfg.set(old, null);
+                    }
+                }
+                notes.add("Renamed the old mob settings to center-block / center-size / center-blocks "
+                        + "(all old mob entries removed; middle block is '" + choice + "')");
             }
             cfg.set("config-version", current);
             changed = true;

@@ -25,9 +25,9 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
         fireworkKey = new NamespacedKey(this, "firework");
         manager = new GiveawayManager(this);
         removeLeftoverWheels();
-        getLogger().info("SimpleGiveaway " + getPluginMeta().getVersion() + " loaded. Wheel mob: "
-                + getConfig().getString("wheel.mob", "elder_guardian") + ". Available mobs: "
-                + String.join(", ", MobPreset.keys(this, getConfig())));
+        getLogger().info("SimpleGiveaway " + getPluginMeta().getVersion() + " loaded. Middle block: "
+                + getConfig().getString("wheel.center-block", "random") + ". Available blocks: "
+                + String.join(", ", CenterBlock.keys(this, getConfig())));
 
         GiveawayCommand handler = new GiveawayCommand(this);
         for (String name : List.of("giveaway", "gstart", "genter", "gwithdraw", "gstatus", "gclose", "gcancel", "gremove")) {
@@ -55,6 +55,9 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
             for (Entity entity : world.getEntities()) {
                 if (entity.getScoreboardTags().contains(WHEEL_TAG)) {
                     entity.remove();
+                } else if (entity instanceof org.bukkit.entity.ElderGuardian guardian
+                        && !guardian.hasAI() && guardian.isInvulnerable() && guardian.isSilent()) {
+                    guardian.remove(); // a leftover cosmetic elder guardian from an older version of this plugin
                 }
             }
         }

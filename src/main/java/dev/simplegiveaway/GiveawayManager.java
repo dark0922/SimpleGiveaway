@@ -236,16 +236,21 @@ public final class GiveawayManager {
     }
 
     /** Admin test: runs the whole wheel with fake entrants for the sender only. */
-    public void test(Player player, int count, String mobKey, String beamKey) {
+    private final java.util.Set<UUID> fakeIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public void test(Player player, int count, String blockKey, String beamKey) {
         List<Entrant> all = new ArrayList<>();
+        fakeIds.clear();
         for (int i = 1; i <= count; i++) {
-            all.add(new Entrant(UUID.randomUUID(), "Test" + i, false));
+            Entrant fake = new Entrant(UUID.randomUUID(), "Test" + i, false);
+            fakeIds.add(fake.uuid());
+            all.add(fake);
         }
         Entrant winner = all.get(ThreadLocalRandom.current().nextInt(all.size()));
         msg().send(player, "test-started", "count", String.valueOf(count));
         // Exactly the same sequence as a real /gclose; only the entrants are fake and only the tester sees titles/sounds.
         runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null, mobKey, beamKey,
+                List.of(player.getUniqueId()), null, blockKey, beamKey,
                 info -> player.sendMessage(net.kyori.adventure.text.Component.text("[Giveaway] " + info,
                         net.kyori.adventure.text.format.NamedTextColor.GRAY)));
     }
@@ -310,9 +315,9 @@ public final class GiveawayManager {
         runSequence(spot, all, winner, audience, prizeText, notify, after, null, null, null);
     }
 
-    /** mobOverride and info are only used by /giveaway test (preview a specific mob; report what ran). */
+    /** blockOverride and info are only used by /giveaway test (preview a specific block; report what ran). */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
-                             String prizeText, Collection<UUID> notify, Runnable after, String mobOverride,
+                             String prizeText, Collection<UUID> notify, Runnable after, String blockOverride,
                              String beamOverride, java.util.function.Consumer<String> info) {
         int ringMax = Math.max(3, cfg().getInt("wheel.ring-size", 12));
         int minSlots = Math.max(3, cfg().getInt("wheel.min-slots", 8));
@@ -333,12 +338,12 @@ public final class GiveawayManager {
                 heads.add(Heads.build(e, safe));
             }
 
-            MobPreset preset = MobPreset.choose(plugin, cfg(), mobOverride != null ? mobOverride : cfg().getString("wheel.mob", "elder_guardian"));
+            CenterBlock preset = CenterBlock.choose(plugin, cfg(), blockOverride != null ? blockOverride : cfg().getString("wheel.center-block", "random"));
             BeamStyles.Style beam = BeamStyles.choose(beamOverride != null ? beamOverride : cfg().getString("wheel.beam", "random"));
             Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset, beam);
             wheel.spawn(heads);
             String report = "Wheel: " + ring.size() + " heads (" + all.size() + " entrants), radius "
-                    + cfg().getDouble("wheel.radius", 2.2) + ", " + wheel.describeMob();
+                    + cfg().getDouble("wheel.radius", 2.2) + ", " + wheel.describeCenter();
             plugin.getLogger().info(report);
             if (info != null) {
                 info.accept(report);
@@ -408,11 +413,13 @@ public final class GiveawayManager {
         }
 
         // Private note for the host: who to pay out, and whether they're offline.
-        boolean offline = Bukkit.getPlayer(winner.uuid()) == null;
+        boolean fake = fakeIds.contains(winner.uuid()); // /giveaway test winners are not real players
+        boolean offline = !fake && Bukkit.getPlayer(winner.uuid()) == null;
         for (UUID id : notify) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
-                p.sendMessage(msg().get(offline ? "winner-offline" : "host-note", "winner", name, "prize", prizeText));
+                String key = fake ? "test-winner" : offline ? "winner-offline" : "host-note";
+                p.sendMessage(msg().get(key, "winner", name, "prize", prizeText));
             }
         }
     }

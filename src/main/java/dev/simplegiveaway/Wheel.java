@@ -28,11 +28,11 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 
 /**
- * A vertical ring of player heads floating in front of the host, with a mob (see MobPreset) in the
+ * A vertical ring of player heads floating in front of the host, with a spinning block (see CenterBlock) in the
  * middle. The winner is decided before the wheel is built; the animation only eases the ring to a
  * stop with that slot on top.
  *
- * While the wheel spins the mob attacks random heads (beam, projectile, sonic boom or lightning,
+ * While the wheel spins the middle block shoots beams at random heads (colored and effect particles,
  * all particles), slower as the wheel slows. Near the end (effects.beam-lock-progress) it locks
  * onto the winning head and keeps attacking it until the wheel finishes.
  *
@@ -56,39 +56,19 @@ public final class Wheel {
     private double finalTheta;
     private boolean active;
 
-    // The mob in the middle and its attack (all cosmetic: particles and sounds only).
-    private final MobPreset preset;
+    // The block in the middle and its beams (all cosmetic: particles and sounds only).
+    private final CenterBlock preset;
     private final BeamStyles.Style beamStyle;
-    private LivingEntity mob;
-    private boolean mobFailed;
-    private double appliedScale = 1.0;
-    private Team glowTeam;
-    private String glowEntry;
-    private static final NamedTextColor[] GLOW_COLORS = {
-            NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.YELLOW, NamedTextColor.GREEN,
-            NamedTextColor.AQUA, NamedTextColor.BLUE, NamedTextColor.LIGHT_PURPLE, NamedTextColor.WHITE,
-            NamedTextColor.DARK_PURPLE, NamedTextColor.DARK_AQUA};
+    private ArmorStand centerStand;
+        private double appliedScale = 1.0;
     private boolean attacksOn;
     private int beamSlot = -1;
     private int beamAge;
-    private int flash;
-    private int sinceFire;
     private boolean locked;
     private Supplier<Collection<Player>> audienceRef = List::of;
     private boolean soundsOn;
-    private final List<Shot> shots = new ArrayList<>();
 
-    private static final class Shot {
-        final Location pos;
-        final int slot;
-
-        Shot(Location pos, int slot) {
-            this.pos = pos;
-            this.slot = slot;
-        }
-    }
-
-    public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot, MobPreset preset,
+    public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot, CenterBlock preset,
                  BeamStyles.Style beamStyle) {
         this.plugin = plugin;
         this.preset = preset;
@@ -116,7 +96,7 @@ public final class Wheel {
         this.center.setY(origin.getY() + radius + 0.6 + lift);
         this.right = new Vector(-dir.getZ(), 0, dir.getX());
         Location facing = center.clone();
-        facing.setDirection(dir.clone().multiply(-1)); // heads and mob face the host
+        facing.setDirection(dir.clone().multiply(-1)); // heads and block face the host
         this.yaw = facing.getYaw();
     }
 
@@ -180,69 +160,15 @@ public final class Wheel {
             extras.add(spawnStand(loc, new ItemStack(pointer)));
         }
 
-        if (preset != null && !preset.block().isEmpty()) {
+        if (preset != null) {
             spawnBlock();
-        } else if (preset != null) {
-            Entity entity = null;
-            try {
-                entity = world.spawnEntity(center, preset.type());
-            } catch (RuntimeException e) {
-                plugin.getLogger().warning("Could not spawn the wheel mob " + preset.type() + ": " + e.getMessage());
-            }
-            if (entity != null && entity.isValid() && entity instanceof LivingEntity living) {
-                mob = living;
-                living.setAI(false);           // cosmetic only: it never moves, attacks or curses anyone
-                living.setGravity(false);
-                living.setInvulnerable(true);  // cannot be hurt
-                living.setSilent(true);
-                living.setCollidable(false);
-                living.setPersistent(false);
-                living.setRemoveWhenFarAway(false);
-                living.setGlowing(preset.glow());
-                if (preset.glow()) {
-                    applyGlowColor(living);
-                }
-                if (preset.baby() && living instanceof Ageable ageable) {
-                    ageable.setBaby();
-                    ageable.setAgeLock(true);
-                }
-                living.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
-                AttributeInstance scale = living.getAttribute(Attribute.SCALE);
-                if (scale != null) {
-                    // Size relative to the wheel so the ratio always looks right: the mob's height becomes
-                    // wheel.mob-size x radius (default 45%), times the mob's own "scale" multiplier.
-                    scale.setBaseValue(1.0);
-                    double natural = living.getBoundingBox().getHeight();
-                    double fraction = plugin.getConfig().getDouble("wheel.mob-size", 0.45);
-                    double wanted = natural > 0 ? radius * fraction * preset.scale() / natural : preset.scale();
-                    // Never let a mob crowd the heads: at most 60% of the ring's diameter.
-                    double widest = Math.max(1.0E-3, Math.max(natural, living.getBoundingBox().getWidthX()));
-                    wanted = Math.min(wanted, radius * 1.2 / widest);
-                    scale.setBaseValue(Math.max(0.05, wanted));
-                    appliedScale = scale.getValue();
-                }
-                // Center it on the wheel by its (scaled) height, facing the host.
-                Location loc = center.clone();
-                loc.setY(loc.getY() - living.getBoundingBox().getHeight() / 2.0);
-                loc.setYaw(yaw);
-                loc.setPitch(0f);
-                living.teleport(loc);
-            } else {
-                if (entity != null && entity.isValid()) {
-                    entity.remove();
-                }
-                mobFailed = true;
-                plugin.getLogger().warning("The wheel mob (" + preset.key() + ") did not spawn. Another plugin "
-                        + "(for example region/WorldGuard mob-spawn protection) may be blocking mob spawns here.");
-            }
-            attacksOn = mob != null && plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
         }
     }
 
-    /** A spinning block (e.g. gold block) in the middle instead of a mob. */
+    /** The spinning block (e.g. gold block) in the middle of the wheel. */
     private void spawnBlock() {
         Material material = Material.matchMaterial(preset.block());
-        double size = radius * plugin.getConfig().getDouble("wheel.mob-size", 0.45) * preset.scale();
+        double size = radius * plugin.getConfig().getDouble("wheel.center-size", 0.45) * preset.scale();
         double scale = Math.max(0.3, Math.min(6.0, size / 0.625)); // a block helmet is 0.625 blocks wide
         appliedScale = scale;
         Location loc = center.clone();
@@ -266,21 +192,18 @@ public final class Wheel {
                 a.getEquipment().setHelmet(new ItemStack(material));
             }
         });
-        mob = stand;
+        centerStand = stand;
         attacksOn = plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
     }
 
-    /** One-line summary of the mob that was used (shown to /giveaway test and written to the console). */
-    public String describeMob() {
+    /** One-line summary of the middle block and beam that were used (shown to /giveaway test and written to the console). */
+    public String describeCenter() {
         String heads = "heads x" + String.format("%.2f", headScale);
         if (preset == null) {
-            return heads + ", no mob";
+            return heads + ", no middle block";
         }
-        if (mobFailed) {
-            return heads + ", mob " + preset.key() + " FAILED to spawn (see console)";
-        }
-        String beamName = beamStyle != null && preset.attack() == MobPreset.Attack.BEAM ? ", beam " + beamStyle.name() : "";
-        return heads + ", mob " + preset.key() + beamName + " (" + preset.attack().name().toLowerCase() + ", scale "
+        String beamName = beamStyle != null && preset.attack() == CenterBlock.Attack.BEAM ? ", beam " + beamStyle.name() : "";
+        return heads + ", block " + preset.key() + beamName + " (" + preset.attack().name().toLowerCase() + ", scale "
                 + String.format("%.2f", appliedScale) + ")";
     }
 
@@ -310,12 +233,12 @@ public final class Wheel {
                     stands.get(i).teleport(position(i, theta));
                 }
 
-                if (mob instanceof ArmorStand block && mob.isValid()) {
-                    block.setRotation(yaw + ticks * 6f, 0f); // the block spins slowly
+                if (centerStand != null && centerStand.isValid()) {
+                    centerStand.setRotation(yaw + ticks * 6f, 0f); // the block spins slowly
                 }
 
-                // The mob's attack: random hops between heads, then lock onto the winner.
-                if (attacksOn && mob != null && mob.isValid()) {
+                // The beams: random hops between heads, then lock onto the winner.
+                if (attacksOn && centerStand != null && centerStand.isValid()) {
                     if (!locked && progress >= lockAt) {
                         lockOn(theta);
                     } else if (!locked && ticks >= nextHop) {
@@ -351,36 +274,6 @@ public final class Wheel {
         task.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** Colors the glow outline by putting the mob on a scoreboard team of that color ("random" picks one each time). */
-    private void applyGlowColor(LivingEntity living) {
-        try {
-            NamedTextColor color;
-            String setting = preset.glowColor().toLowerCase(java.util.Locale.ROOT);
-            if (setting.equals("none") || setting.equals("white")) {
-                return; // default white glow
-            } else if (setting.equals("random")) {
-                color = GLOW_COLORS[ThreadLocalRandom.current().nextInt(GLOW_COLORS.length)];
-            } else {
-                color = NamedTextColor.NAMES.value(setting);
-                if (color == null) {
-                    return;
-                }
-            }
-            Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
-            String name = "sg_glow_" + color;
-            Team team = board.getTeam(name);
-            if (team == null) {
-                team = board.registerNewTeam(name);
-            }
-            team.color(color);
-            glowEntry = living.getUniqueId().toString();
-            team.addEntry(glowEntry);
-            glowTeam = team;
-        } catch (RuntimeException e) {
-            plugin.getLogger().warning("Could not color the mob's glow: " + e.getMessage());
-        }
-    }
-
     private void playSound(float volume, float pitch) {
         if (!soundsOn || preset == null || preset.sound().isEmpty()) {
             return;
@@ -390,62 +283,31 @@ public final class Wheel {
         }
     }
 
-    /** The mob picks a new head: a beam/spark starts on it, or a projectile / sonic boom is fired at it. */
+    /** The middle block picks a new head: the beam jumps to it. */
     private void hop(int slot, double theta) {
         beamSlot = slot;
         beamAge = 0;
-        flash = 8;
-        if (preset.attack() == MobPreset.Attack.PROJECTILE) {
-            launch(slot);
-        } else if (preset.attack() == MobPreset.Attack.SONIC) {
-            boom(headCenter(slot, theta));
-        }
         playSound(0.35f, 1.1f);
     }
 
-    /** The mob commits to the winning head. */
+    /** The beam commits to the winning head. */
     private void lockOn(double theta) {
         locked = true;
         beamSlot = winnerSlot;
         beamAge = 0;
-        sinceFire = preset.interval(); // fire straight away for projectile / sonic attacks
         playSound(1f, 0.8f);
     }
 
-    /** Runs every tick while the mob is attacking (during the spin and the hold after it lands). */
+    /** Runs every tick while beaming (during the spin and the hold after it lands). */
     private void tickAttack(double theta) {
-        advanceShots(theta);
         if (beamSlot < 0) {
             return;
         }
         Location head = headCenter(beamSlot, theta);
-        switch (preset.attack()) {
-            case BEAM -> {
-                if (beamStyle != null) {
-                    drawStyledBeam(head);
-                } else {
-                    drawBeam(head);
-                }
-            }
-            case LIGHTNING -> {
-                if (locked || flash-- > 0) {
-                    drawLightning(head);
-                }
-            }
-            case PROJECTILE, SONIC -> {
-                if (preset.attack() == MobPreset.Attack.SONIC) {
-                    drawLine(head); // thin steady beam between the boom rings
-                }
-                if (locked && ++sinceFire >= preset.interval()) {
-                    sinceFire = 0;
-                    if (preset.attack() == MobPreset.Attack.PROJECTILE) {
-                        launch(winnerSlot);
-                    } else {
-                        boom(head);
-                    }
-                    playSound(0.8f, 1f);
-                }
-            }
+        if (beamStyle != null) {
+            drawStyledBeam(head);
+        } else {
+            drawBeam(head);
         }
         beamAge++;
     }
@@ -455,7 +317,7 @@ public final class Wheel {
         world.spawnParticle(particle, loc, count, spread, spread, spread, 0, data, true);
     }
 
-    /** Continuous line from the mob to the head; shifts from color to color-end like a charging beam. */
+    /** Continuous line from the middle block to the head; shifts from color to color-end like a charging beam. */
     private void drawBeam(Location to) {
         Location from = center.clone();
         Vector line = to.toVector().subtract(from.toVector());
@@ -471,7 +333,7 @@ public final class Wheel {
                 (int) (a.getRed() + (b.getRed() - a.getRed()) * charge),
                 (int) (a.getGreen() + (b.getGreen() - a.getGreen()) * charge),
                 (int) (a.getBlue() + (b.getBlue() - a.getBlue()) * charge));
-        Location point = from.clone().add(step.clone().multiply(1.5)); // start just outside the mob
+        Location point = from.clone().add(step.clone().multiply(1.5)); // start just outside the block
         int count = (int) (length / 0.3) - 1;
         for (int i = 0; i < count; i++) {
             Color pointColor = color;
@@ -601,100 +463,17 @@ public final class Wheel {
         };
     }
 
-    /** A thin continuous line of colored dust from the mob to the head. */
-    private void drawLine(Location to) {
-        Location from = center.clone();
-        Vector line = to.toVector().subtract(from.toVector());
-        double length = line.length();
-        if (length < 0.5) {
-            return;
-        }
-        Vector step = line.clone().normalize().multiply(0.4);
-        Location point = from.clone().add(step.clone().multiply(1.5));
-        int count = (int) (length / 0.4) - 1;
-        for (int i = 0; i < count; i++) {
-            emit(Particle.DUST, point, 1, 0, 1.2f, preset.color());
-            point.add(step);
-        }
-    }
-
-    /** A jagged line of sparks that flickers every tick. */
-    private void drawLightning(Location to) {
-        Location from = center.clone();
-        Vector line = to.toVector().subtract(from.toVector());
-        double length = line.length();
-        if (length < 0.5) {
-            return;
-        }
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        Vector step = line.clone().normalize().multiply(0.5);
-        Location point = from.clone().add(step.clone().multiply(1.5));
-        int count = (int) (length / 0.5) - 1;
-        for (int i = 0; i < count; i++) {
-            Location jag = point.clone().add(random.nextDouble(-0.3, 0.3), random.nextDouble(-0.3, 0.3),
-                    random.nextDouble(-0.3, 0.3));
-            emit(preset.particle(), jag, preset.thickness(), 0.05, 1.3f, preset.color());
-            point.add(step);
-        }
-    }
-
-    /** Sonic boom rings spaced along the line to the head. */
-    private void boom(Location to) {
-        Location from = center.clone();
-        Vector line = to.toVector().subtract(from.toVector());
-        double length = line.length();
-        if (length < 1.0) {
-            return;
-        }
-        Vector step = line.clone().normalize().multiply(1.5);
-        Location point = from.clone().add(step);
-        int count = (int) (length / 1.5) - 1;
-        for (int i = 0; i < count; i++) {
-            emit(preset.particle(), point, 1, 0, 1.5f, preset.color());
-            point.add(step);
-        }
-        emit(preset.impact(), to, 1, 0, 1.5f, preset.color());
-    }
-
-    private void launch(int slot) {
-        shots.add(new Shot(center.clone(), slot));
-    }
-
-    /** Moves the flying projectiles toward their (moving) heads and bursts them on arrival. */
-    private void advanceShots(double theta) {
-        final double speed = 1.3;
-        for (java.util.Iterator<Shot> it = shots.iterator(); it.hasNext(); ) {
-            Shot shot = it.next();
-            Location head = headCenter(shot.slot, theta);
-            Vector toHead = head.toVector().subtract(shot.pos.toVector());
-            double distance = toHead.length();
-            if (distance <= speed + 0.4) {
-                impactAt(head);
-                it.remove();
-                continue;
-            }
-            Vector dir = toHead.normalize();
-            shot.pos.add(dir.clone().multiply(speed));
-            double spread = 0.06 * preset.thickness();
-            emit(preset.particle(), shot.pos, preset.thickness(), spread, 1.8f, preset.color());
-            for (int i = 1; i <= 2; i++) { // short trail so the flight reads as one object
-                emit(preset.particle(), shot.pos.clone().subtract(dir.clone().multiply(0.45 * i)),
-                        Math.max(1, preset.thickness() / 2), spread, 1.5f, preset.color());
-            }
-        }
-    }
-
     private void impactAt(Location loc) {
         emit(preset.impact(), loc, 20 + preset.thickness() * 3, 0.45, 2f, preset.color());
     }
 
     /**
      * The wheel has landed. The attack is already locked on the winning head; hold it there for the
-     * given time (effects.beam-seconds), then run the callback. Without a mob, or with a zero
+     * given time (effects.beam-seconds), then run the callback. Without a middle block, or with a zero
      * duration, the callback runs right away.
      */
     public void beam(int ticks, boolean sounds, Supplier<Collection<Player>> audience, Runnable after) {
-        if (!attacksOn || mob == null || !mob.isValid() || ticks <= 0) {
+        if (!attacksOn || centerStand == null || !centerStand.isValid() || ticks <= 0) {
             stopAttack();
             after.run();
             return;
@@ -718,13 +497,12 @@ public final class Wheel {
                     after.run();
                     return;
                 }
-                tickAttack(finalTheta); // redraws the beam / fires again every tick while holding on the winner
+                tickAttack(finalTheta); // redraws the beam every tick while holding on the winner
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
     private void stopAttack() {
-        shots.clear();
         beamSlot = -1;
     }
 
@@ -743,15 +521,8 @@ public final class Wheel {
                 stand.remove();
             }
         }
-        if (glowTeam != null && glowEntry != null) {
-            try {
-                glowTeam.removeEntry(glowEntry);
-            } catch (RuntimeException ignored) {
-                // team already gone
-            }
-        }
-        if (mob != null && mob.isValid()) {
-            mob.remove();
+        if (centerStand != null && centerStand.isValid()) {
+            centerStand.remove();
         }
         stands.clear();
         extras.clear();

@@ -9,7 +9,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * Insurance: the wheel mob has no AI, so it should never curse anyone, but if the
+ * Insurance: the cosmetic wheel pieces have no AI, so it should never curse anyone, but if the
  * mining fatigue curse is ever applied while a wheel is up, it is cancelled.
  */
 public final class CurseGuard implements Listener {
@@ -30,7 +30,7 @@ public final class CurseGuard implements Listener {
         }
     }
 
-    /** The wheel mob can't be hurt by anything, including creative-mode players (who ignore plain invulnerability). */
+    /** Wheel pieces can't be hurt by anything, including creative-mode players (who ignore plain invulnerability). */
     @EventHandler(ignoreCancelled = false)
     public void onDamage(EntityDamageEvent event) {
         if (event.getEntity().getScoreboardTags().contains(SimpleGiveawayPlugin.WHEEL_TAG)) {

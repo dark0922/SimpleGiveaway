@@ -113,7 +113,7 @@ public final class BeamStyles {
             }
         }
 
-        // Fan / blade beams: a flat ribbon of particles that flutters along the beam (the enderman look).
+        // Fan / blade beams: a flat ribbon of particles that flutters along the beam (the portal blade look).
         Object[][] fans = {
                 {"ender_fan", "PORTAL", 5, null, 0.0},
                 {"ender_blade", "PORTAL", 3, null, 0.0},
@@ -145,8 +145,8 @@ public final class BeamStyles {
             }
         }
         Particle portal = particle("PORTAL");
-        if (portal != null) { // the original enderman stream
-            add(new Style("enderman_classic", Mode.SOLO, Color.WHITE, Color.WHITE, null, 0, portal, 4));
+        if (portal != null) { // the original straight portal stream
+            add(new Style("portal_classic", Mode.SOLO, Color.WHITE, Color.WHITE, null, 0, portal, 4));
         }
 
         // Hand-made combinations that look good together.

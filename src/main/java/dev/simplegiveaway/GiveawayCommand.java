@@ -147,22 +147,22 @@ public final class GiveawayCommand implements TabExecutor {
                 plugin.saveConfig();
                 msg.send(sender, "beam-set", "beam", key);
             }
-            case "mob" -> {
+            case "block" -> {
                 if (!has(sender, "giveaway.admin")) return true;
-                List<String> keys = MobPreset.keys(plugin, plugin.getConfig());
+                List<String> keys = CenterBlock.keys(plugin, plugin.getConfig());
                 if (rest.length == 0) {
-                    msg.send(sender, "mob-list", "current", String.valueOf(plugin.getConfig().getString("wheel.mob", "elder_guardian")),
-                            "mobs", String.join(", ", keys) + ", random, none");
+                    msg.send(sender, "block-list", "current", String.valueOf(plugin.getConfig().getString("wheel.center-block", "random")),
+                            "blocks", String.join(", ", keys) + ", random, none");
                     return true;
                 }
-                String key = MobPreset.normalize(rest[0]);
+                String key = CenterBlock.normalize(rest[0]);
                 if (!keys.contains(key) && !key.equals("random") && !key.equals("none")) {
-                    msg.send(sender, "mob-unknown", "mob", rest[0], "mobs", String.join(", ", keys) + ", random, none");
+                    msg.send(sender, "block-unknown", "block", rest[0], "blocks", String.join(", ", keys) + ", random, none");
                     return true;
                 }
-                plugin.getConfig().set("wheel.mob", key);
+                plugin.getConfig().set("wheel.center-block", key);
                 plugin.saveConfig();
-                msg.send(sender, "mob-set", "mob", key);
+                msg.send(sender, "block-set", "block", key);
             }
             default -> msg.send(sender, "help");
         }
@@ -194,17 +194,17 @@ public final class GiveawayCommand implements TabExecutor {
             if (sender.hasPermission("giveaway.admin")) {
                 out.add("reload");
                 out.add("test");
-                out.add("mob");
+                out.add("block");
                 out.add("beam");
             }
             return filter(out, args[0]);
         }
         if (name.equals("giveaway") && sender.hasPermission("giveaway.admin") && args.length >= 2) {
-            if (args[0].equalsIgnoreCase("mob") && args.length == 2) {
-                List<String> mobs = new ArrayList<>(MobPreset.keys(plugin, plugin.getConfig()));
-                mobs.add("random");
-                mobs.add("none");
-                return filter(mobs, args[1]);
+            if (args[0].equalsIgnoreCase("block") && args.length == 2) {
+                List<String> blocks = new ArrayList<>(CenterBlock.keys(plugin, plugin.getConfig()));
+                blocks.add("random");
+                blocks.add("none");
+                return filter(blocks, args[1]);
             }
             if (args[0].equalsIgnoreCase("test") && args.length <= 3) {
                 List<String> opts = new ArrayList<>();

@@ -3,7 +3,7 @@
 # The plugin keeps this file up to date: missing settings are added and old default values are refreshed
 # on startup (a backup is made first). Settings you changed are never overwritten.
 
-config-version: 2
+config-version: 4
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this
@@ -24,68 +24,38 @@ wheel:
   pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
   head-size: 0.55             # head size as a share of the gap between heads (bigger = chunkier heads)
   beam: random                # beam look: random (a different one each spin), a style name, or default. /giveaway beam <name>
-  mob-size: 0.45              # mob height as a fraction of the wheel radius (keeps mob and wheel in proportion)
-  mob: random                 # what floats in the middle: random (a different block each spin, real or test), a key from "mobs:" below, or "none"
+  center-size: 0.45              # size of the middle block as a fraction of the wheel radius
+  center-block: random                 # middle block: random (a different one each spin), a key from "center-blocks:" below, or "none"
 
 effects:
   title: true                 # title screen for participants + host
   sounds: true                # ticks and fanfare for participants + host
   fireworks: true             # visible to everyone nearby, never damages
   firework-count: 5
-  beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = the mob never attacks
+  beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = no beams at all
   beam-lock-progress: 0.8     # when the beam stops hopping and locks on the winner (0.8 = last 20% of the spin)
 
-# What floats in the middle of the wheel (a block, or any mob you add). Pick one with wheel.mob or /giveaway mob <name>.
-# Preview any of them with /giveaway test 12 <name>. They are cosmetic (no AI, invincible, silent);
-# their "attack" is only particles and sounds and never hurts anything.
-#   block      a block/item name (GOLD_BLOCK, DIAMOND_BLOCK, ...) shown spinning instead of a mob
-#   rainbow    beam only: true = colors flow along the beam and keep changing
-#   type       any spawnable living mob (e.g. BLAZE, ZOMBIE, SLIME, VILLAGER)
-#   scale      size multiplier on top of wheel.mob-size (1.0 = standard; 1.3 = a bit bigger, 0.8 = a bit smaller)
-#   baby       true = baby version, for mobs that have one (zombie, villager, ...); scale still applies
-#   glow       glowing outline
-#   glow-color random (a different color each time) | none/white | a color name like red, gold, aqua, light_purple
-#   attack     beam (continuous line) | projectile (flying shots) | sonic (boom rings) | lightning (sparks)
-#   particle   what the attack is drawn with (any particle name that needs no extra data; DUST uses color)
-#   impact     particle burst where a shot lands (default: same as particle)
-#   color      hex color for DUST particles and the start of a beam
-#   color-end  beam only: the beam shifts to this color as it charges
-#   thickness  how many particles per point (bigger = fatter projectile)
-#   interval   projectile/sonic: ticks between shots once locked on the winner
-#   sound      sound played to participants on each attack (empty for none)
-#   enabled    false to hide it from random/commands
-mobs:
+# The block that floats and spins in the middle of the wheel (shooting the beams). One is picked at
+# random each spin, or force one with wheel.center-block or /giveaway block <name>. Preview with /giveaway test.
+#   block      any block or item name (GOLD_BLOCK, DIAMOND_BLOCK, BEACON, EMERALD_BLOCK, ...)
+#   scale      size multiplier on top of wheel.center-size (1.0 = standard)
+#   sound      sound played to participants as the beam moves (empty for none)
+center-blocks:
   gold_block:
     block: GOLD_BLOCK
     scale: 1.0
-    attack: beam
-    rainbow: true
-    particle: DUST
-    thickness: 1
     sound: entity.guardian.attack
   diamond_block:
     block: DIAMOND_BLOCK
     scale: 1.0
-    attack: beam
-    rainbow: true
-    particle: DUST
-    thickness: 1
     sound: entity.guardian.attack
   beacon:
     block: BEACON
     scale: 1.0
-    attack: beam
-    rainbow: true
-    particle: DUST
-    thickness: 1
     sound: entity.guardian.attack
   emerald_block:
     block: EMERALD_BLOCK
     scale: 1.0
-    attack: beam
-    rainbow: true
-    particle: DUST
-    thickness: 1
     sound: entity.guardian.attack
 
 log:
@@ -117,18 +87,19 @@ messages:
   win-chat-noprize: "<prefix><gold>Congrats <winner>! <winner> won!"
   host-note: "<prefix><gray><winner> won. Give them the prize."
   winner-offline: "<prefix><red><winner> won but is offline. <gray>Your call: wait for them, or start a new giveaway."
+  test-winner: "<prefix><gray>Test winner: <winner> (a fake player, so there is no prize to hand out)."
   cancelled: "<prefix><red>The giveaway was cancelled."
   cancelled-auto: "<prefix><red>The giveaway was cancelled automatically because it ran too long."
   removed: "<prefix><yellow>Removed <player> from the giveaway."
   unknown-player: "<prefix><red><player> isn't in this giveaway."
   status: "<prefix><gray>State: <white><state> <gray>| Host: <white><host> <gray>| Prize: <white><prize> <gray>| Entries: <white><count>"
   status-entries: "<prefix><gray>Entrants: <white><names>"
-  mob-list: "<prefix><gray>Wheel mob: <yellow><current><gray>. Options: <white><mobs>"
-  mob-unknown: "<prefix><red>Unknown mob '<mob>'. Options: <white><mobs>"
+  block-list: "<prefix><gray>Middle block: <yellow><current><gray>. Options: <white><blocks>"
+  block-unknown: "<prefix><red>Unknown block '<block>'. Options: <white><blocks>"
   beam-list: "<prefix><gray>Beam style: <yellow><current><gray> (<count> styles). Use <white>/giveaway beam <name><gray> (Tab shows them), <white>random<gray> or <white>default<gray>."
   beam-unknown: "<prefix><red>Unknown beam style '<beam>'. Press Tab after /giveaway beam to browse them."
   beam-set: "<prefix><green>Beam style set to <yellow><beam><green>."
-  mob-set: "<prefix><green>Wheel mob set to <yellow><mob><green>."
+  block-set: "<prefix><green>Middle block set to <yellow><block><green>."
   reloaded: "<prefix><green>Config reloaded."
   test-started: "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."
   help: "<prefix><gold>Giveaway commands<newline><yellow>/gstart [prize]<gray> start | <yellow>/genter<gray> enter | <yellow>/gwithdraw<gray> leave | <yellow>/gstatus<newline><yellow>/gclose<gray> lock + spin | <yellow>/gcancel<gray> | <yellow>/gremove <player>"
