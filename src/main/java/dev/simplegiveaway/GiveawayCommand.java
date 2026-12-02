@@ -106,14 +106,37 @@ public final class GiveawayCommand implements TabExecutor {
                 }
                 int count = 10;
                 String mobKey = null;
+                String beamKey = null;
+                List<String> mobKeys = MobPreset.keys(plugin, plugin.getConfig());
                 for (String arg : rest) {
                     try {
                         count = Integer.parseInt(arg);
                     } catch (NumberFormatException e) {
-                        mobKey = arg; // anything that is not a number is a mob name
+                        // a middle-piece name (mob/block) or a beam style name
+                        if (mobKeys.contains(MobPreset.normalize(arg)) || arg.equalsIgnoreCase("none")) {
+                            mobKey = arg;
+                        } else {
+                            beamKey = arg;
+                        }
                     }
                 }
-                manager.test(player, Math.max(2, Math.min(60, count)), mobKey);
+                manager.test(player, Math.max(2, Math.min(60, count)), mobKey, beamKey);
+            }
+            case "beam" -> {
+                if (!has(sender, "giveaway.admin")) return true;
+                if (rest.length == 0) {
+                    msg.send(sender, "beam-list", "current", String.valueOf(plugin.getConfig().getString("wheel.beam", "random")),
+                            "count", String.valueOf(BeamStyles.count()));
+                    return true;
+                }
+                String key = rest[0].toLowerCase(Locale.ROOT);
+                if (BeamStyles.find(key) == null && !key.equals("random") && !key.equals("default")) {
+                    msg.send(sender, "beam-unknown", "beam", rest[0]);
+                    return true;
+                }
+                plugin.getConfig().set("wheel.beam", BeamStyles.find(key) != null ? BeamStyles.find(key).name() : key);
+                plugin.saveConfig();
+                msg.send(sender, "beam-set", "beam", key);
             }
             case "mob" -> {
                 if (!has(sender, "giveaway.admin")) return true;
@@ -163,6 +186,7 @@ public final class GiveawayCommand implements TabExecutor {
                 out.add("reload");
                 out.add("test");
                 out.add("mob");
+                out.add("beam");
             }
             return filter(out, args[0]);
         }
@@ -173,8 +197,17 @@ public final class GiveawayCommand implements TabExecutor {
             if (args[0].equalsIgnoreCase("mob")) {
                 mobs.add("random");
                 mobs.add("none");
+            } else {
+                mobs.addAll(BeamStyles.names()); // /giveaway test <count> <mob> <beam>
             }
             return filter(mobs, args[args.length - 1]);
+        }
+        if (name.equals("giveaway") && args.length == 2 && args[0].equalsIgnoreCase("beam")
+                && sender.hasPermission("giveaway.admin")) {
+            List<String> beams = BeamStyles.names();
+            beams.add("random");
+            beams.add("default");
+            return filter(beams, args[1]);
         }
         boolean removeContext = (name.equals("giveaway") && args.length == 2 && args[0].equalsIgnoreCase("remove"))
                 || (name.equals("gremove") && args.length == 1);

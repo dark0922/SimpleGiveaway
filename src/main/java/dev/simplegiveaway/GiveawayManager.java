@@ -236,7 +236,7 @@ public final class GiveawayManager {
     }
 
     /** Admin test: runs the whole wheel with fake entrants for the sender only. */
-    public void test(Player player, int count, String mobKey) {
+    public void test(Player player, int count, String mobKey, String beamKey) {
         List<Entrant> all = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
             all.add(new Entrant(UUID.randomUUID(), "Test" + i, false));
@@ -245,7 +245,7 @@ public final class GiveawayManager {
         msg().send(player, "test-started", "count", String.valueOf(count));
         // Exactly the same sequence as a real /gclose; only the entrants are fake and only the tester sees titles/sounds.
         runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null, mobKey,
+                List.of(player.getUniqueId()), null, mobKey, beamKey,
                 info -> player.sendMessage(net.kyori.adventure.text.Component.text("[Giveaway] " + info,
                         net.kyori.adventure.text.format.NamedTextColor.GRAY)));
     }
@@ -307,13 +307,13 @@ public final class GiveawayManager {
     /** Builds the wheel, spins it, then announces the winner. Shared by real giveaways and /giveaway test. */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
                              String prizeText, Collection<UUID> notify, Runnable after) {
-        runSequence(spot, all, winner, audience, prizeText, notify, after, null, null);
+        runSequence(spot, all, winner, audience, prizeText, notify, after, null, null, null);
     }
 
     /** mobOverride and info are only used by /giveaway test (preview a specific mob; report what ran). */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
                              String prizeText, Collection<UUID> notify, Runnable after, String mobOverride,
-                             java.util.function.Consumer<String> info) {
+                             String beamOverride, java.util.function.Consumer<String> info) {
         int ringMax = Math.max(3, cfg().getInt("wheel.ring-size", 12));
         int minSlots = Math.max(3, cfg().getInt("wheel.min-slots", 8));
         final List<Entrant> ring = buildRing(all, winner, ringMax, minSlots);
@@ -334,7 +334,8 @@ public final class GiveawayManager {
             }
 
             MobPreset preset = MobPreset.choose(plugin, cfg(), mobOverride != null ? mobOverride : cfg().getString("wheel.mob", "elder_guardian"));
-            Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset);
+            BeamStyles.Style beam = BeamStyles.choose(beamOverride != null ? beamOverride : cfg().getString("wheel.beam", "random"));
+            Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset, beam);
             wheel.spawn(heads);
             String report = "Wheel: " + ring.size() + " heads (" + all.size() + " entrants), radius "
                     + cfg().getDouble("wheel.radius", 2.2) + ", " + wheel.describeMob();

@@ -58,6 +58,7 @@ public final class Wheel {
 
     // The mob in the middle and its attack (all cosmetic: particles and sounds only).
     private final MobPreset preset;
+    private final BeamStyles.Style beamStyle;
     private LivingEntity mob;
     private boolean mobFailed;
     private double appliedScale = 1.0;
@@ -87,9 +88,11 @@ public final class Wheel {
         }
     }
 
-    public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot, MobPreset preset) {
+    public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot, MobPreset preset,
+                 BeamStyles.Style beamStyle) {
         this.plugin = plugin;
         this.preset = preset;
+        this.beamStyle = beamStyle;
         this.world = origin.getWorld();
         this.slots = slots;
         this.winnerSlot = winnerSlot;
@@ -276,7 +279,8 @@ public final class Wheel {
         if (mobFailed) {
             return heads + ", mob " + preset.key() + " FAILED to spawn (see console)";
         }
-        return heads + ", mob " + preset.key() + " (" + preset.attack().name().toLowerCase() + ", scale "
+        String beamName = beamStyle != null && preset.attack() == MobPreset.Attack.BEAM ? ", beam " + beamStyle.name() : "";
+        return heads + ", mob " + preset.key() + beamName + " (" + preset.attack().name().toLowerCase() + ", scale "
                 + String.format("%.2f", appliedScale) + ")";
     }
 
@@ -416,7 +420,13 @@ public final class Wheel {
         }
         Location head = headCenter(beamSlot, theta);
         switch (preset.attack()) {
-            case BEAM -> drawBeam(head);
+            case BEAM -> {
+                if (beamStyle != null) {
+                    drawStyledBeam(head);
+                } else {
+                    drawBeam(head);
+                }
+            }
             case LIGHTNING -> {
                 if (locked || flash-- > 0) {
                     drawLightning(head);
@@ -472,6 +482,106 @@ public final class Wheel {
             emit(preset.particle(), point, preset.thickness(), preset.thickness() > 1 ? 0.08 : 0, 1.5f, pointColor);
             point.add(step);
         }
+    }
+
+    /** Draws the chosen BeamStyles look from the middle of the wheel to the head. */
+    private void drawStyledBeam(Location to) {
+        Location from = center.clone();
+        Vector line = to.toVector().subtract(from.toVector());
+        double length = line.length();
+        if (length < 0.5) {
+            return;
+        }
+        BeamStyles.Style st = beamStyle;
+        Vector dir = line.clone().normalize();
+        // two vectors perpendicular to the beam, for spirals
+        Vector ref = Math.abs(dir.getY()) > 0.95 ? new Vector(1, 0, 0) : new Vector(0, 1, 0);
+        Vector u = dir.clone().crossProduct(ref).normalize();
+        Vector v = dir.clone().crossProduct(u).normalize();
+
+        double stepLen = st.mode() == BeamStyles.Mode.JAGGED ? 0.5 : (st.mode() == BeamStyles.Mode.FAN ? 0.45 : 0.3);
+        int count = (int) (length / stepLen) - 1;
+        Location base = from.clone().add(dir.clone().multiply(1.2));
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        double charge = Math.min(1.0, beamAge / 30.0);
+
+        for (int i = 0; i < count; i++) {
+            double along = i * stepLen;
+            double frac = count <= 1 ? 0 : i / (double) (count - 1);
+            Location point = base.clone().add(dir.clone().multiply(along));
+            switch (st.mode()) {
+                case FADE -> emit(Particle.DUST, point, 1, 0, 1.5f, lerp(st.a(), st.b(), frac));
+                case CHARGE -> emit(Particle.DUST, point, 1, 0, 1.5f, lerp(st.a(), st.b(), charge));
+                case PULSE -> {
+                    long band = (long) Math.floor((along - beamAge * 0.45) / 1.2);
+                    emit(Particle.DUST, point, 1, 0, 1.6f, (band & 1L) == 0 ? st.a() : st.b());
+                }
+                case RAINBOW -> emit(Particle.DUST, point, 1, 0, 1.5f, hsv(wrap(i * 0.035 + beamAge * 0.04)));
+                case HELIX, RAINBOW_HELIX -> {
+                    double angle = i * 0.45 + beamAge * 0.35;
+                    double r = 0.45;
+                    Vector off1 = u.clone().multiply(Math.cos(angle) * r).add(v.clone().multiply(Math.sin(angle) * r));
+                    Color c1 = st.mode() == BeamStyles.Mode.HELIX ? st.a() : hsv(wrap(i * 0.035 + beamAge * 0.04));
+                    Color c2 = st.mode() == BeamStyles.Mode.HELIX ? st.b() : hsv(wrap(i * 0.035 + beamAge * 0.04 + 0.5));
+                    emit(Particle.DUST, point.clone().add(off1), 1, 0, 1.3f, c1);
+                    emit(Particle.DUST, point.clone().subtract(off1), 1, 0, 1.3f, c2);
+                    if ((i & 1) == 0) { // thin core so the beam reads as one object
+                        emit(Particle.DUST, point, 1, 0, 0.9f, lerp(c1, c2, 0.5));
+                    }
+                }
+                case SOLO -> emit(st.solo(), point, st.soloThickness(), st.soloThickness() > 1 ? 0.1 : 0, 1.5f, Color.WHITE);
+                case FAN -> {
+                    // flat ribbon across the beam whose width flutters along its length
+                    double w = 0.2 + 0.5 * (0.5 + 0.5 * Math.sin(along * 0.5 - beamAge * 0.35));
+                    for (int k = -2; k <= 2; k++) {
+                        Location spot = point.clone().add(u.clone().multiply(k * w / 2.0));
+                        if (st.solo() != null) {
+                            emit(st.solo(), spot, st.soloThickness(), st.soloThickness() > 1 ? 0.05 * st.soloThickness() : 0,
+                                    1.3f, Color.WHITE);
+                        } else {
+                            emit(Particle.DUST, spot, 1, 0, 1.3f, lerp(st.a(), st.b(), frac));
+                        }
+                    }
+                }
+                case WAVE -> {
+                    double phase = along * 1.1 - beamAge * 0.5;
+                    Vector off = u.clone().multiply(Math.sin(phase) * 0.45).add(v.clone().multiply(Math.cos(phase) * 0.15));
+                    emit(Particle.DUST, point.clone().add(off), 1, 0, 1.4f, lerp(st.a(), st.b(), frac));
+                    emit(Particle.DUST, point.clone().subtract(off), 1, 0, 1.4f, lerp(st.b(), st.a(), frac));
+                }
+                case TORNADO -> {
+                    // three spiral strands that widen toward the head
+                    double r = 0.1 + 0.75 * frac;
+                    for (int strand = 0; strand < 3; strand++) {
+                        double angle = i * 0.5 + beamAge * 0.3 + strand * 2.0944;
+                        Vector off = u.clone().multiply(Math.cos(angle) * r).add(v.clone().multiply(Math.sin(angle) * r));
+                        Color c = strand == 0 ? st.a() : strand == 1 ? st.b() : lerp(st.a(), st.b(), 0.5);
+                        emit(Particle.DUST, point.clone().add(off), 1, 0, 1.3f, c);
+                    }
+                }
+                case JAGGED -> {
+                    Location jag = point.clone().add(random.nextDouble(-0.3, 0.3), random.nextDouble(-0.3, 0.3),
+                            random.nextDouble(-0.3, 0.3));
+                    emit(st.solo(), jag, st.soloThickness(), 0.05, 1.3f, Color.WHITE);
+                }
+            }
+            if (st.accent() != null && random.nextDouble() < st.accentChance()) {
+                emit(st.accent(), point.clone().add(random.nextDouble(-0.3, 0.3), random.nextDouble(-0.3, 0.3),
+                        random.nextDouble(-0.3, 0.3)), 1, 0, 1.5f, Color.WHITE);
+            }
+        }
+    }
+
+    private static double wrap(double hue) {
+        return ((hue % 1.0) + 1.0) % 1.0;
+    }
+
+    private static Color lerp(Color a, Color b, double t) {
+        t = Math.max(0, Math.min(1, t));
+        return Color.fromRGB(
+                (int) (a.getRed() + (b.getRed() - a.getRed()) * t),
+                (int) (a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                (int) (a.getBlue() + (b.getBlue() - a.getBlue()) * t));
     }
 
     /** Fully saturated color for a hue between 0 and 1. */

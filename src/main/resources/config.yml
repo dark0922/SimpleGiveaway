@@ -19,6 +19,7 @@ wheel:
   head-offset: 1.72           # tweak if heads sit too high or low on the ring
   pointer: GOLD_BLOCK         # marker above the winning slot; empty to disable
   head-size: 0.55             # head size as a share of the gap between heads (bigger = chunkier heads)
+  beam: random                # beam look: random (a different one each spin), a style name, or default. /giveaway beam <name>
   mob-size: 0.45              # mob height as a fraction of the wheel radius (keeps mob and wheel in proportion)
   mob: random                 # what floats in the middle: random (a different block each spin, real or test), a key from "mobs:" below, or "none"
 
@@ -120,6 +121,9 @@ messages:
   status-entries: "<prefix><gray>Entrants: <white><names>"
   mob-list: "<prefix><gray>Wheel mob: <yellow><current><gray>. Options: <white><mobs>"
   mob-unknown: "<prefix><red>Unknown mob '<mob>'. Options: <white><mobs>"
+  beam-list: "<prefix><gray>Beam style: <yellow><current><gray> (<count> styles). Use <white>/giveaway beam <name><gray> (Tab shows them), <white>random<gray> or <white>default<gray>."
+  beam-unknown: "<prefix><red>Unknown beam style '<beam>'. Press Tab after /giveaway beam to browse them."
+  beam-set: "<prefix><green>Beam style set to <yellow><beam><green>."
   mob-set: "<prefix><green>Wheel mob set to <yellow><mob><green>."
   reloaded: "<prefix><green>Config reloaded."
   test-started: "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."
