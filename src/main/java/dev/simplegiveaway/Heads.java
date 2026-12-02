@@ -27,7 +27,8 @@ public final class Heads {
                 continue;
             }
             PlayerProfile base = Bukkit.createPlayerProfile(e.uuid(), e.name());
-            futures.put(e.uuid(), base.update()
+            CompletableFuture<PlayerProfile> lookup = base.update().thenApply(p -> (PlayerProfile) p);
+            futures.put(e.uuid(), lookup
                     .completeOnTimeout(base, 3, TimeUnit.SECONDS)
                     .exceptionally(ex -> base));
         }
