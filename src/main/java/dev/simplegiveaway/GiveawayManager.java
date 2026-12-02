@@ -244,7 +244,7 @@ public final class GiveawayManager {
         Entrant winner = all.get(ThreadLocalRandom.current().nextInt(all.size()));
         msg().send(player, "test-started", "count", String.valueOf(count));
         runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null);
+                List.of(player.getUniqueId()), null, true);
     }
 
     public List<String> entryNames() {
@@ -304,8 +304,14 @@ public final class GiveawayManager {
     /** Builds the wheel, spins it, then announces the winner. Shared by real giveaways and /giveaway test. */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
                              String prizeText, Collection<UUID> notify, Runnable after) {
+        runSequence(spot, all, winner, audience, prizeText, notify, after, false);
+    }
+
+    /** exactCount (used by /giveaway test) skips the min-slots padding so the head count matches what was typed. */
+    private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
+                             String prizeText, Collection<UUID> notify, Runnable after, boolean exactCount) {
         int ringMax = Math.max(3, cfg().getInt("wheel.ring-size", 12));
-        int minSlots = Math.max(3, cfg().getInt("wheel.min-slots", 8));
+        int minSlots = exactCount ? 2 : Math.max(3, cfg().getInt("wheel.min-slots", 8));
         final List<Entrant> ring = buildRing(all, winner, ringMax, minSlots);
 
         List<Integer> winnerSlots = new ArrayList<>();

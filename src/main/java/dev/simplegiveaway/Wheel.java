@@ -1,6 +1,10 @@
 package dev.simplegiveaway;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Particle;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.SoundCategory;
@@ -55,6 +59,10 @@ public final class Wheel {
     private int beamSlot = -1;
     private boolean beamOn;
     private boolean locked;
+    private double guardianScale = 0.4;
+    private boolean nativeBeam;
+    private boolean particleBeam;
+    private int beamAge;
 
     public Wheel(SimpleGiveawayPlugin plugin, Location origin, int slots, int winnerSlot) {
         this.plugin = plugin;
@@ -137,20 +145,30 @@ public final class Wheel {
         }
 
         if (plugin.getConfig().getBoolean("wheel.elder-guardian", true)) {
+            guardianScale = Math.max(0.1, plugin.getConfig().getDouble("wheel.guardian-scale", 0.4));
             Location loc = center.clone();
-            loc.setY(loc.getY() - 1.0); // the elder guardian is about 2 blocks tall; center it on the wheel
+            loc.setY(loc.getY() - 0.9987 * guardianScale); // vertically center the (scaled) guardian on the wheel
             loc.setYaw(yaw);
             loc.setPitch(0f);
             guardian = world.spawn(loc, ElderGuardian.class, g -> {
                 g.setAI(false);          // cosmetic only: it never moves, attacks or curses anyone
                 g.setGravity(false);
-                g.setInvulnerable(true);
+                g.setInvulnerable(true); // cannot be hurt
                 g.setSilent(true);
                 g.setCollidable(false);
                 g.setPersistent(false);
+                g.setRemoveWhenFarAway(false);
+                g.setGlowing(plugin.getConfig().getBoolean("wheel.guardian-glow", true));
                 g.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
+                AttributeInstance scale = g.getAttribute(Attribute.SCALE);
+                if (scale != null) {
+                    scale.setBaseValue(guardianScale);
+                }
             });
             beamOn = plugin.getConfig().getDouble("effects.beam-seconds", 2.0) > 0;
+            String style = String.valueOf(plugin.getConfig().getString("effects.beam-style", "particle")).toLowerCase();
+            particleBeam = !style.equals("native");
+            nativeBeam = !style.equals("particle");
             if (beamOn) {
                 targetA = spawnStand(center.clone(), null);
                 targetB = spawnStand(center.clone(), null);
@@ -234,15 +252,50 @@ public final class Wheel {
         beamSlot = slot;
         beamCurrent = next;
         beamCurrent.teleport(headCenter(slot, theta));
-        guardian.setLaser(false);
-        guardian.setTarget(beamCurrent);
-        guardian.setLaser(true);
+        beamAge = 0;
+        if (nativeBeam) {
+            guardian.setLaser(false);
+            guardian.setTarget(beamCurrent);
+            guardian.setLaser(true);
+        }
     }
 
     /** Keeps the beam's target glued to its head while the ring turns. */
     private void followBeam(double theta) {
         if (beamCurrent != null && beamCurrent.isValid() && beamSlot >= 0) {
-            beamCurrent.teleport(headCenter(beamSlot, theta));
+            Location head = headCenter(beamSlot, theta);
+            beamCurrent.teleport(head);
+            if (particleBeam) {
+                drawBeam(head);
+            }
+            beamAge++;
+        }
+    }
+
+    /**
+     * Draws the beam as a line of colored dust from the guardian to the head. It starts teal and
+     * shifts to red-orange over about a second and a half, like the real guardian beam charging up.
+     * Particles are used because they render the same for Java and Bedrock players and at any range.
+     */
+    private void drawBeam(Location to) {
+        Location from = center.clone();
+        Vector line = to.toVector().subtract(from.toVector());
+        double length = line.length();
+        if (length < 0.5) {
+            return;
+        }
+        Vector step = line.clone().normalize().multiply(0.35);
+        double charge = Math.min(1.0, beamAge / 30.0);
+        Color color = Color.fromRGB(
+                (int) (90 + 165 * charge),
+                (int) (230 - 160 * charge),
+                (int) (230 - 190 * charge));
+        Particle.DustOptions dust = new Particle.DustOptions(color, 1.3f);
+        Location point = from.clone().add(step.clone().multiply(1.5)); // start just outside the guardian
+        int count = (int) (length / 0.35) - 1;
+        for (int i = 0; i < count; i++) {
+            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, dust, true);
+            point.add(step);
         }
     }
 
@@ -264,14 +317,24 @@ public final class Wheel {
         beamSlot = winnerSlot;
         followBeam(finalTheta);
 
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            stopBeam();
-            after.run();
-        }, ticks);
+        new BukkitRunnable() {
+            int left = ticks;
+
+            @Override
+            public void run() {
+                if (left-- <= 0) {
+                    cancel();
+                    stopBeam();
+                    after.run();
+                    return;
+                }
+                followBeam(finalTheta); // redraws the particle beam every tick while it holds on the winner
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
     }
 
     private void stopBeam() {
-        if (guardian != null && guardian.isValid()) {
+        if (nativeBeam && guardian != null && guardian.isValid()) {
             guardian.setLaser(false);
             guardian.setTarget(null);
         }
