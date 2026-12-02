@@ -236,7 +236,7 @@ public final class GiveawayManager {
     }
 
     /** Admin test: runs the whole wheel with fake entrants for the sender only. */
-    public void test(Player player, int count) {
+    public void test(Player player, int count, String mobKey) {
         List<Entrant> all = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
             all.add(new Entrant(UUID.randomUUID(), "Test" + i, false));
@@ -244,7 +244,7 @@ public final class GiveawayManager {
         Entrant winner = all.get(ThreadLocalRandom.current().nextInt(all.size()));
         msg().send(player, "test-started", "count", String.valueOf(count));
         runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null, true);
+                List.of(player.getUniqueId()), null, true, mobKey);
     }
 
     public List<String> entryNames() {
@@ -304,12 +304,13 @@ public final class GiveawayManager {
     /** Builds the wheel, spins it, then announces the winner. Shared by real giveaways and /giveaway test. */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
                              String prizeText, Collection<UUID> notify, Runnable after) {
-        runSequence(spot, all, winner, audience, prizeText, notify, after, false);
+        runSequence(spot, all, winner, audience, prizeText, notify, after, false, null);
     }
 
     /** exactCount (used by /giveaway test) skips the min-slots padding so the head count matches what was typed. */
     private void runSequence(Location spot, List<Entrant> all, Entrant winner, Supplier<Collection<Player>> audience,
-                             String prizeText, Collection<UUID> notify, Runnable after, boolean exactCount) {
+                             String prizeText, Collection<UUID> notify, Runnable after, boolean exactCount,
+                             String mobOverride) {
         int ringMax = Math.max(3, cfg().getInt("wheel.ring-size", 12));
         int minSlots = exactCount ? 2 : Math.max(3, cfg().getInt("wheel.min-slots", 8));
         final List<Entrant> ring = buildRing(all, winner, ringMax, minSlots);
@@ -329,7 +330,8 @@ public final class GiveawayManager {
                 heads.add(Heads.build(e, safe));
             }
 
-            Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot);
+            MobPreset preset = MobPreset.choose(plugin, cfg(), mobOverride != null ? mobOverride : cfg().getString("wheel.mob", "elder_guardian"));
+            Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset);
             wheel.spawn(heads);
 
             Component spinning = msg().get("spinning");
