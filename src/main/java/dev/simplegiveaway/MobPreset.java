@@ -20,6 +20,8 @@ public record MobPreset(String key, EntityType type, double scale, boolean glow,
                         Particle particle, Particle impact, Color color, Color colorEnd,
                         int thickness, int interval, String sound, boolean baby, String glowColor) {
 
+    private static String lastRandom = "";
+
     public enum Attack { BEAM, PROJECTILE, SONIC, LIGHTNING }
 
     /** Reads one preset; returns null (and logs) if the entry is missing or invalid. */
@@ -80,8 +82,12 @@ public record MobPreset(String key, EntityType type, double scale, boolean glow,
         }
         if (key.equals("random")) {
             List<String> all = keys(plugin, cfg);
+            if (all.size() > 1) {
+                all.remove(lastRandom); // never the same mob twice in a row
+            }
             if (!all.isEmpty()) {
                 key = all.get(ThreadLocalRandom.current().nextInt(all.size()));
+                lastRandom = key;
             }
         }
         MobPreset preset = load(plugin, cfg, key);

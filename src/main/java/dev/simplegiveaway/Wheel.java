@@ -47,6 +47,7 @@ public final class Wheel {
     private final float yaw;
     private final double radius;
     private final double headOffset;
+    private final double headScale;
     private final int slots;
     private final int winnerSlot;
     private final List<ArmorStand> stands = new ArrayList<>();
@@ -93,7 +94,12 @@ public final class Wheel {
         this.slots = slots;
         this.winnerSlot = winnerSlot;
         this.radius = plugin.getConfig().getDouble("wheel.radius", 2.2);
-        this.headOffset = plugin.getConfig().getDouble("wheel.head-offset", 1.72);
+        // Heads are sized from the gap between neighbours (wheel.head-size = share of that gap), so they stay
+        // nicely big whatever the radius or head count. The stand's model scales, so offsets scale with it.
+        double spacing = 2 * Math.PI * radius / slots;
+        double fill = plugin.getConfig().getDouble("wheel.head-size", 0.55);
+        this.headScale = Math.max(0.6, Math.min(3.0, spacing * fill / 0.625));
+        this.headOffset = plugin.getConfig().getDouble("wheel.head-offset", 1.72) * headScale;
         double distance = plugin.getConfig().getDouble("wheel.distance", 5.0);
 
         Vector dir = origin.getDirection().setY(0);
@@ -136,6 +142,10 @@ public final class Wheel {
 
     private ArmorStand spawnStand(Location loc, ItemStack helmet) {
         return world.spawn(loc, ArmorStand.class, stand -> {
+            AttributeInstance sc = stand.getAttribute(Attribute.SCALE);
+            if (sc != null) {
+                sc.setBaseValue(headScale);
+            }
             stand.setInvisible(true);
             stand.setGravity(false);
             stand.setMarker(true);
@@ -161,7 +171,7 @@ public final class Wheel {
         String pointerName = plugin.getConfig().getString("wheel.pointer", "GOLD_BLOCK");
         Material pointer = pointerName == null || pointerName.isBlank() ? null : Material.matchMaterial(pointerName);
         if (pointer != null && pointer.isItem()) {
-            Location loc = center.clone().add(0, radius + 0.95, 0);
+            Location loc = center.clone().add(0, radius + 0.35 + 0.6 * headScale, 0);
             loc.setY(loc.getY() - headOffset);
             loc.setYaw(yaw);
             extras.add(spawnStand(loc, new ItemStack(pointer)));
@@ -194,13 +204,16 @@ public final class Wheel {
                 living.addScoreboardTag(SimpleGiveawayPlugin.WHEEL_TAG);
                 AttributeInstance scale = living.getAttribute(Attribute.SCALE);
                 if (scale != null) {
-                    scale.setBaseValue(preset.scale());
-                    // Never let a big mob crowd the heads: shrink it until it fits inside 60% of the ring's diameter.
-                    double maxSize = radius * 1.2;
-                    double size = Math.max(living.getBoundingBox().getHeight(), living.getBoundingBox().getWidthX());
-                    if (size > maxSize && size > 0) {
-                        scale.setBaseValue(preset.scale() * maxSize / size);
-                    }
+                    // Size relative to the wheel so the ratio always looks right: the mob's height becomes
+                    // wheel.mob-size x radius (default 45%), times the mob's own "scale" multiplier.
+                    scale.setBaseValue(1.0);
+                    double natural = living.getBoundingBox().getHeight();
+                    double fraction = plugin.getConfig().getDouble("wheel.mob-size", 0.45);
+                    double wanted = natural > 0 ? radius * fraction * preset.scale() / natural : preset.scale();
+                    // Never let a mob crowd the heads: at most 60% of the ring's diameter.
+                    double widest = Math.max(1.0E-3, Math.max(natural, living.getBoundingBox().getWidthX()));
+                    wanted = Math.min(wanted, radius * 1.2 / widest);
+                    scale.setBaseValue(Math.max(0.05, wanted));
                     appliedScale = scale.getValue();
                 }
                 // Center it on the wheel by its (scaled) height, facing the host.
@@ -223,13 +236,14 @@ public final class Wheel {
 
     /** One-line summary of the mob that was used (shown to /giveaway test and written to the console). */
     public String describeMob() {
+        String heads = "heads x" + String.format("%.2f", headScale);
         if (preset == null) {
-            return "no mob";
+            return heads + ", no mob";
         }
         if (mobFailed) {
-            return "mob " + preset.key() + " FAILED to spawn (see console)";
+            return heads + ", mob " + preset.key() + " FAILED to spawn (see console)";
         }
-        return "mob " + preset.key() + " (" + preset.attack().name().toLowerCase() + ", scale "
+        return heads + ", mob " + preset.key() + " (" + preset.attack().name().toLowerCase() + ", scale "
                 + String.format("%.2f", appliedScale) + ")";
     }
 
@@ -372,6 +386,9 @@ public final class Wheel {
                 }
             }
             case PROJECTILE, SONIC -> {
+                if (preset.attack() == MobPreset.Attack.SONIC) {
+                    drawLine(head); // thin steady beam between the boom rings
+                }
                 if (locked && ++sinceFire >= preset.interval()) {
                     sinceFire = 0;
                     if (preset.attack() == MobPreset.Attack.PROJECTILE) {
@@ -410,7 +427,24 @@ public final class Wheel {
         Location point = from.clone().add(step.clone().multiply(1.5)); // start just outside the mob
         int count = (int) (length / 0.3) - 1;
         for (int i = 0; i < count; i++) {
-            emit(preset.particle(), point, 1, 0, 1.5f, color);
+            emit(preset.particle(), point, preset.thickness(), preset.thickness() > 1 ? 0.08 : 0, 1.5f, color);
+            point.add(step);
+        }
+    }
+
+    /** A thin continuous line of colored dust from the mob to the head. */
+    private void drawLine(Location to) {
+        Location from = center.clone();
+        Vector line = to.toVector().subtract(from.toVector());
+        double length = line.length();
+        if (length < 0.5) {
+            return;
+        }
+        Vector step = line.clone().normalize().multiply(0.4);
+        Location point = from.clone().add(step.clone().multiply(1.5));
+        int count = (int) (length / 0.4) - 1;
+        for (int i = 0; i < count; i++) {
+            emit(Particle.DUST, point, 1, 0, 1.2f, preset.color());
             point.add(step);
         }
     }
