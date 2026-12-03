@@ -93,6 +93,10 @@ public final class GiveawayCommand implements TabExecutor {
                 }
                 manager.remove(sender, rest[0]);
             }
+            case "hud" -> {
+                if (!has(sender, "giveaway.admin")) return true;
+                manager.hudDiagnostics(sender);
+            }
             case "reload" -> {
                 if (!has(sender, "giveaway.admin")) return true;
                 plugin.reloadConfig();
@@ -193,6 +197,7 @@ public final class GiveawayCommand implements TabExecutor {
             }
             if (sender.hasPermission("giveaway.admin")) {
                 out.add("reload");
+                out.add("hud");
                 out.add("test");
                 out.add("block");
                 out.add("beam");

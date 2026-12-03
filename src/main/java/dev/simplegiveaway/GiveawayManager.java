@@ -63,6 +63,7 @@ public final class GiveawayManager {
     // Hosts who were offline when their giveaway finished: they get told who won when they rejoin.
     private final Map<UUID, String[]> missedWinners = new HashMap<>();
     private BukkitTask hudTask;
+    private String lastHudKey = "";
     private int closingLeft;
     private boolean wheelSpinning; // true from the moment the wheel appears until the giveaway resets
     private BukkitTask countdown;
@@ -341,6 +342,7 @@ public final class GiveawayManager {
             return;
         }
         state = State.SPINNING; // entries are locked from here on
+        refreshHud();           // action bar switches to "Locked" in the same instant as the chat message
         Heads.prefetch(entries.values());
         sendAudience("locked");
         playAudience("effects.lock-sound", 1.0f); // villager trade "hmm-hm" when the queue locks
@@ -669,10 +671,11 @@ public final class GiveawayManager {
     /** Shows "Giveaway | Entries: N" above the hotbar to the host and the entrants, refreshed every second. */
     private void startHud() {
         stopHud();
+        lastHudKey = "";
         if (!cfg().getBoolean("hud.enabled", true)) {
             return;
         }
-        hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshHud, 0L, 20L);
+        hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshHud, 0L, 10L);
     }
 
     private void refreshHud() {
@@ -690,6 +693,11 @@ public final class GiveawayManager {
         };
         Component bar = msg().get(key, "count", testMode ? "TEST" : String.valueOf(entries.size()), "seconds", String.valueOf(closingLeft));
         Player host = hostId == null ? null : Bukkit.getPlayer(hostId);
+        if (cfg().getBoolean("log.debug", true) && !key.equals(lastHudKey)) {
+            lastHudKey = key;
+            plugin.getLogger().info("[HUD] " + key + " -> " + hudViewers().size() + " viewer(s), state=" + state
+                    + ", entries=" + entries.size() + (testMode ? " (test)" : ""));
+        }
         boolean hostTimer = host != null && !testMode && state == State.OPEN && autoCloseAt > 0;
         for (Player p : hudViewers()) {
             if (hostTimer && p.equals(host)) {
@@ -701,6 +709,20 @@ public final class GiveawayManager {
             long left = Math.max(0, (autoCloseAt - System.currentTimeMillis() + 999) / 1000);
             String time = (left / 60) + ":" + String.format("%02d", left % 60);
             host.sendActionBar(msg().get("hud-host-open", "count", String.valueOf(entries.size()), "time", time));
+        }
+    }
+
+    /** /giveaway hud: shows what the HUD is doing and sends the sender a sample bar. */
+    public void hudDiagnostics(CommandSender sender) {
+        sender.sendMessage(Component.text("[Giveaway] HUD enabled=" + cfg().getBoolean("hud.enabled", true)
+                + ", running=" + (hudTask != null) + ", state=" + state + ", viewers=" + hudViewers().size()
+                + ", entries=" + entries.size() + ", test=" + testMode + ", auto-close="
+                + cfg().getDouble("settings.auto-close-minutes", 1) + "min",
+                net.kyori.adventure.text.format.NamedTextColor.GRAY));
+        if (sender instanceof Player p) {
+            p.sendActionBar(msg().get("hud-open", "count", "12", "seconds", "3"));
+            p.sendMessage(Component.text("[Giveaway] A sample action bar was just sent to you (above your hotbar).",
+                    net.kyori.adventure.text.format.NamedTextColor.GRAY));
         }
     }
 

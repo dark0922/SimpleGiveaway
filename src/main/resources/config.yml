@@ -3,7 +3,7 @@
 # The plugin keeps this file up to date: missing settings are added and old default values are refreshed
 # on startup (a backup is made first). Settings you changed are never overwritten.
 
-config-version: 14
+config-version: 15
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this
@@ -68,6 +68,7 @@ hud:
 
 log:
   enabled: true               # plugins/SimpleGiveaway/giveaways.log
+  debug: true                 # prints each HUD/phase change to the console (set false once everything works)
 
 messages:
   prefix: "<gray>[<gold>Giveaway</gold>]</gray> "

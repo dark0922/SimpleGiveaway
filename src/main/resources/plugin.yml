@@ -8,7 +8,7 @@ softdepend: [floodgate, Geyser-Spigot]
 commands:
   giveaway:
     description: Giveaway commands
-    usage: /giveaway <start|enter|withdraw|status|close|cancel|remove|reload|test|block|beam>
+    usage: /giveaway <start|enter|withdraw|status|close|cancel|remove|reload|hud|test|block|beam>
   gstart:
     description: Start a giveaway (optional prize text)
     usage: /gstart [prize text]
