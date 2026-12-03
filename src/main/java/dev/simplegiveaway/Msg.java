@@ -16,7 +16,11 @@ public final class Msg {
     }
 
     public Component get(String key, String... pairs) {
-        String raw = plugin.getConfig().getString("messages." + key, "<red>Missing message: " + key);
+        // No fallback argument here: a missing key then falls back to the jar's default text, so new messages work right after an update.
+        String raw = plugin.getConfig().getString("messages." + key);
+        if (raw == null) {
+            raw = "<red>Missing message: " + key;
+        }
         TagResolver.Builder builder = TagResolver.builder();
         builder.resolver(Placeholder.parsed("prefix", plugin.getConfig().getString("messages.prefix", "")));
         for (int i = 0; i + 1 < pairs.length; i += 2) {

@@ -133,6 +133,7 @@ public final class ConfigUpdater {
         if (changed) {
             cfg.options().copyDefaults(true);
             plugin.saveConfig();
+            plugin.reloadConfig(); // load the saved file so the new settings are active right now, not after the next restart
         }
 
         notes.addAll(warnings(plugin));
