@@ -39,6 +39,7 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
         }
         Bukkit.getPluginManager().registerEvents(new FireworkListener(fireworkKey), this);
         Bukkit.getPluginManager().registerEvents(new CurseGuard(this), this);
+        Bukkit.getPluginManager().registerEvents(new HostListener(this), this);
     }
 
     @Override

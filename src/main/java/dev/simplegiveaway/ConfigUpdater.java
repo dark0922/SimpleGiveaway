@@ -28,7 +28,21 @@ public final class ConfigUpdater {
             Map.entry("wheel.min-slots", List.of(8)),
             Map.entry("wheel.radius", List.of(2.2, 6.0, 7.5, 9.0)),
             Map.entry("wheel.distance", List.of(5.0, 11.0, 13.0, 16.0)),
-            Map.entry("wheel.height", List.of(3.0)));
+            Map.entry("wheel.height", List.of(3.0)),
+            Map.entry("settings.countdown-seconds", List.of(5)),
+            Map.entry("settings.auto-close-minutes", List.of(2, 2.0)));
+
+    /** Messages whose default text changed: key -> the old default texts. */
+    private static final Map<String, List<String>> OLD_MESSAGES = Map.of(
+            "messages.entered", List.of(
+                    "<prefix><green>You entered the giveaway! (<count> entries)",
+                    "<prefix><green>You entered the giveaway!"),
+            "messages.hud-open", List.of(
+                    "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries:</gray> <gold><count></gold>"),
+            "messages.hud-locked", List.of(
+                    "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <green>Entries Locked</green> <dark_gray>|</dark_gray> <gray>Entries:</gray> <gold><count></gold>"),
+            "messages.test-started", List.of(
+                    "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."));
 
     /** Numeric settings checked for "far from the default" (more than 50% off). */
     private static final List<String> WATCHED = List.of(
@@ -62,6 +76,13 @@ public final class ConfigUpdater {
                         changed = true;
                         break;
                     }
+                }
+            }
+            for (Map.Entry<String, List<String>> e : OLD_MESSAGES.entrySet()) {
+                String current = cfg.getString(e.getKey());
+                if (current != null && e.getValue().contains(current) && defaults.isSet(e.getKey())) {
+                    cfg.set(e.getKey(), defaults.get(e.getKey()));
+                    notes.add("Updated " + e.getKey() + " to the new wording");
                 }
             }
             if (saved < 4) {

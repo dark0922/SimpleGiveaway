@@ -56,8 +56,21 @@ public final class GiveawayManager {
     private String prize = "";
     private UUID runner;
     private Location origin;
+    private Location startSpot; // where the host stood at /gstart: the wheel goes here if the host is offline at auto-close
     private BukkitTask autoCancel;
+    private BukkitTask autoClose;
+    private long autoCloseAt; // epoch millis when the queue closes by itself (0 = none)
+    // Hosts who were offline when their giveaway finished: they get told who won when they rejoin.
+    private final Map<UUID, String[]> missedWinners = new HashMap<>();
+    private BukkitTask hudTask;
+    private int closingLeft;
+    private boolean wheelSpinning; // true from the moment the wheel appears until the giveaway resets
     private BukkitTask countdown;
+    private boolean wheelActive;   // a wheel (real or test) is in the world: from spawn until it despawns
+    private boolean testMode;      // the running "giveaway" is a /giveaway test (fake entrants, only the tester sees it)
+    private UUID testerId;
+    private String testBlock;
+    private String testBeam;
 
     public GiveawayManager(SimpleGiveawayPlugin plugin) {
         this.plugin = plugin;
@@ -79,17 +92,21 @@ public final class GiveawayManager {
             return;
         }
         state = State.OPEN;
+        wheelSpinning = false;
         hostId = host.getUniqueId();
         hostName = host.getName();
+        startSpot = host.getLocation().clone();
         prize = prizeText;
         entries.clear();
         String key = prizeText.isEmpty() ? "start-broadcast-noprize" : "start-broadcast";
         Bukkit.broadcast(msg().get(key, "prize", prizeText, "host", host.getName()));
         scheduleAutoCancel();
+        startHud();
+        refreshHud(); // show it in the same instant as the start announcement
     }
 
     public void enter(Player player) {
-        if (state == State.IDLE) {
+        if (state == State.IDLE || testMode) {
             msg().send(player, "no-giveaway");
             return;
         }
@@ -106,12 +123,17 @@ public final class GiveawayManager {
             msg().send(player, "already-entered");
             return;
         }
-        entries.put(id, new Entrant(id, player.getName(), Bedrock.isBedrock(id)));
+        Entrant joined = new Entrant(id, player.getName(), Bedrock.isBedrock(id));
+        entries.put(id, joined);
+        if (state == State.CLOSING) {
+            Heads.prefetch(List.of(joined)); // joined during the countdown: start loading the skin now
+        }
         msg().send(player, "entered", "count", String.valueOf(entries.size()));
+        refreshHud();
     }
 
     public void withdraw(Player player) {
-        if (state == State.IDLE) {
+        if (state == State.IDLE || testMode) {
             msg().send(player, "no-giveaway");
             return;
         }
@@ -124,6 +146,7 @@ public final class GiveawayManager {
             return;
         }
         msg().send(player, "withdrew");
+        refreshHud();
     }
 
     public void status(CommandSender sender) {
@@ -159,32 +182,52 @@ public final class GiveawayManager {
             msg().send(sender, "players-only");
             return;
         }
+        if (wheelActive) { // hard lock: the previous wheel is still in the world
+            msg().send(sender, "wheel-busy");
+            return;
+        }
         int min = cfg().getInt("settings.minimum-entries", 2);
         if (entries.size() < min) {
             msg().send(sender, "not-enough", "count", String.valueOf(entries.size()), "min", String.valueOf(min));
             return;
         }
+        beginCountdown(player);
+    }
 
+    /** /gclose: countdown (entries still open), then lock, then the wheel. Also used by /giveaway test. */
+    private void beginCountdown(Player player) {
         state = State.CLOSING;
-        runner = player.getUniqueId();
-        origin = player.getLocation().clone();
+        Heads.prefetch(entries.values()); // start loading skins now so the wheel can appear on time
+        closingLeft = Math.max(1, cfg().getInt("settings.countdown-seconds", 3));
+        runner = player == null ? null : player.getUniqueId();
+        Player hostNow = hostId == null ? null : Bukkit.getPlayer(hostId);
+        // Host offline (auto-close): spin where the host last stood; otherwise in front of whoever closed it.
+        origin = player != null ? player.getLocation().clone()
+                : hostNow != null ? hostNow.getLocation().clone() : startSpot.clone();
         cancelAutoCancel();
 
-        int seconds = Math.max(1, cfg().getInt("settings.countdown-seconds", 5));
-        countdown = new BukkitRunnable() {
+        int seconds = Math.max(1, cfg().getInt("settings.countdown-seconds", 3));
+        long interval = Math.max(5L, cfg().getLong("settings.countdown-interval-ticks", 20L));
+        BukkitRunnable ticker = new BukkitRunnable() {
             int left = seconds;
 
             @Override
             public void run() {
                 if (left > 0) {
                     sendAudience("closing", "seconds", String.valueOf(left));
+                    // ticking: gets a little higher as the countdown runs out
+                    playAudience("effects.countdown-sound", 1.0f + (seconds - left) * 0.25f);
+                    closingLeft = left;
+                    refreshHud();
                     left--;
                 } else {
                     cancel();
                     lock();
                 }
             }
-        }.runTaskTimer(plugin, 0L, 20L);
+        };
+        ticker.run(); // the first countdown message goes out in the same instant as the command
+        countdown = ticker.runTaskTimer(plugin, interval, interval);
     }
 
     public void cancel(CommandSender sender) {
@@ -228,6 +271,7 @@ public final class GiveawayManager {
         for (Entrant e : new ArrayList<>(entries.values())) {
             if (e.name().equalsIgnoreCase(name) || displayName(e).equalsIgnoreCase(name)) {
                 entries.remove(e.uuid());
+                refreshHud();
                 msg().send(sender, "removed", "player", displayName(e));
                 return;
             }
@@ -239,20 +283,36 @@ public final class GiveawayManager {
     private final java.util.Set<UUID> fakeIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public void test(Player player, int count, String blockKey, String beamKey) {
-        List<Entrant> all = new ArrayList<>();
+        // Hard locks: no test while a giveaway/test is running or a wheel is still in the world.
+        if (state != State.IDLE) {
+            msg().send(player, testMode ? "test-busy" : "already-running");
+            return;
+        }
+        if (wheelActive) {
+            msg().send(player, "wheel-busy");
+            return;
+        }
+        // A test is a real giveaway with fake entrants: same HUD, countdown, sounds, lock and wheel.
+        entries.clear();
         fakeIds.clear();
         for (int i = 1; i <= count; i++) {
             Entrant fake = new Entrant(UUID.randomUUID(), "Test" + i, false);
             fakeIds.add(fake.uuid());
-            all.add(fake);
+            Heads.markNoLookup(fake.uuid());
+            entries.put(fake.uuid(), fake);
         }
-        Entrant winner = all.get(ThreadLocalRandom.current().nextInt(all.size()));
+        testMode = true;
+        testerId = player.getUniqueId();
+        testBlock = blockKey;
+        testBeam = beamKey;
+        wheelSpinning = false;
+        hostId = player.getUniqueId();
+        hostName = player.getName();
+        prize = "Test Prize";
         msg().send(player, "test-started", "count", String.valueOf(count));
-        // Exactly the same sequence as a real /gclose; only the entrants are fake and only the tester sees titles/sounds.
-        runSequence(player.getLocation().clone(), all, winner, () -> List.of(player), "Test Prize",
-                List.of(player.getUniqueId()), null, blockKey, beamKey,
-                info -> player.sendMessage(net.kyori.adventure.text.Component.text("[Giveaway] " + info,
-                        net.kyori.adventure.text.format.NamedTextColor.GRAY)));
+        startHud();
+        refreshHud();
+        beginCountdown(player);
     }
 
     public List<String> entryNames() {
@@ -270,17 +330,20 @@ public final class GiveawayManager {
 
     private void lock() {
         int min = cfg().getInt("settings.minimum-entries", 2);
-        if (entries.size() < min) {
+        if (!testMode && entries.size() < min) {
             // People withdrew during the countdown: go back to open instead of failing the giveaway.
             sendAudience("lock-failed", "count", String.valueOf(entries.size()), "min", String.valueOf(min));
             state = State.OPEN;
             runner = null;
             countdown = null;
             scheduleAutoCancel();
+            refreshHud();
             return;
         }
         state = State.SPINNING; // entries are locked from here on
+        Heads.prefetch(entries.values());
         sendAudience("locked");
+        playAudience("effects.lock-sound", 1.0f); // villager trade "hmm-hm" when the queue locks
         long delay = Math.max(1L, cfg().getLong("settings.lock-delay-ticks", 30L));
         Bukkit.getScheduler().runTaskLater(plugin, this::spin, delay);
     }
@@ -302,11 +365,16 @@ public final class GiveawayManager {
         if (runner != null) {
             notify.add(runner);
         }
+        final Player tester = testMode && testerId != null ? Bukkit.getPlayer(testerId) : null;
         runSequence(origin, all, winner, this::audience, prizeText, notify, () -> {
-            log("host=" + host + " | prize=" + (prizeText.isEmpty() ? "-" : prizeText)
-                    + " | entries=" + total + " | winner=" + displayName(winner) + " (" + winner.uuid() + ")");
+            if (!testMode) {
+                log("host=" + host + " | prize=" + (prizeText.isEmpty() ? "-" : prizeText)
+                        + " | entries=" + total + " | winner=" + displayName(winner) + " (" + winner.uuid() + ")");
+            }
             reset();
-        });
+        }, testMode ? testBlock : null, testMode ? testBeam : null,
+                tester == null ? null : info -> tester.sendMessage(net.kyori.adventure.text.Component.text(
+                        "[Giveaway] " + info, net.kyori.adventure.text.format.NamedTextColor.GRAY)));
     }
 
     /** Builds the wheel, spins it, then announces the winner. Shared by real giveaways and /giveaway test. */
@@ -342,6 +410,9 @@ public final class GiveawayManager {
             BeamStyles.Style beam = BeamStyles.choose(beamOverride != null ? beamOverride : cfg().getString("wheel.beam", "random"));
             Wheel wheel = new Wheel(plugin, spot, ring.size(), winnerSlot, preset, beam);
             wheel.spawn(heads);
+            wheelActive = true;
+            wheelSpinning = true;
+            refreshHud();
             String report = "Wheel: " + ring.size() + " heads (" + all.size() + " entrants), radius "
                     + cfg().getDouble("wheel.radius", 2.2) + ", " + wheel.describeCenter();
             plugin.getLogger().info(report);
@@ -367,7 +438,10 @@ public final class GiveawayManager {
                 if (after != null) {
                     after.run();
                 }
-                Bukkit.getScheduler().runTaskLater(plugin, wheel::despawn, despawn);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    wheel.despawn();
+                    wheelActive = false; // the next spin may start now
+                }, despawn);
             }));
         }));
     }
@@ -394,6 +468,7 @@ public final class GiveawayManager {
     }
 
     private void announce(Collection<Player> audience, Entrant winner, String prizeText, Collection<UUID> notify) {
+        stopHud();
         String name = displayName(winner);
         boolean hasPrize = !prizeText.isEmpty();
         Component chat = msg().get(hasPrize ? "win-chat" : "win-chat-noprize", "winner", name, "prize", prizeText);
@@ -410,6 +485,11 @@ public final class GiveawayManager {
             if (cfg().getBoolean("effects.sounds", true)) {
                 p.playSound(p.getLocation(), "ui.toast.challenge_complete", SoundCategory.MASTER, 1f, 1f);
             }
+        }
+
+        // Host offline right now: remember the winner so they are told when they rejoin.
+        if (!testMode && hostId != null && Bukkit.getPlayer(hostId) == null) {
+            missedWinners.put(hostId, new String[]{name, prizeText});
         }
 
         // Private note for the host: who to pay out, and whether they're offline.
@@ -459,6 +539,23 @@ public final class GiveawayManager {
         return sender instanceof Player p && p.getUniqueId().equals(hostId) && p.hasPermission("giveaway.host");
     }
 
+    /** Called when a player joins: a host who missed the end of their giveaway is told who won. */
+    public void deliverMissedWinner(Player player) {
+        String[] info = missedWinners.get(player.getUniqueId());
+        if (info == null) {
+            return;
+        }
+        if (state != State.IDLE && player.getUniqueId().equals(hostId)) {
+            return; // their giveaway is still running (e.g. they rejoined before the spin ended): nothing to report yet
+        }
+        missedWinners.remove(player.getUniqueId());
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                msg().send(player, "host-missed-winner", "winner", info[0], "prize", info[1]);
+            }
+        }, 40L); // after the join messages
+    }
+
     /** Online entrants plus the host and whoever ran /gclose. */
     private Collection<Player> audience() {
         Set<Player> set = new LinkedHashSet<>();
@@ -483,6 +580,19 @@ public final class GiveawayManager {
         return set;
     }
 
+    private void playAudience(String path, float pitch) {
+        if (!cfg().getBoolean("effects.sounds", true)) {
+            return;
+        }
+        String sound = cfg().getString(path, "");
+        if (sound == null || sound.isBlank()) {
+            return;
+        }
+        for (Player p : audience()) {
+            p.playSound(p.getLocation(), sound, SoundCategory.MASTER, 1f, pitch);
+        }
+    }
+
     private void sendAudience(String key, String... pairs) {
         Component component = msg().get(key, pairs);
         for (Player p : audience()) {
@@ -501,6 +611,35 @@ public final class GiveawayManager {
 
     private void scheduleAutoCancel() {
         cancelAutoCancel();
+        // Nobody ran /gclose: close the queue by itself (same sequence as /gclose, run as the host).
+        double closeMinutes = cfg().getDouble("settings.auto-close-minutes", 1);
+        if (closeMinutes > 0) {
+            autoCloseAt = System.currentTimeMillis() + Math.round(closeMinutes * 60000L);
+            autoClose = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                autoClose = null;
+                autoCloseAt = 0;
+                if (state != State.OPEN || testMode) {
+                    return;
+                }
+                int min = cfg().getInt("settings.minimum-entries", 2);
+                if (entries.size() < min) {
+                    // Nobody closed it and too few people joined: the giveaway ends (minimum entries is the rule).
+                    sendAudience("cancelled-min", "count", String.valueOf(entries.size()), "min", String.valueOf(min));
+                    Player h = hostId == null ? null : Bukkit.getPlayer(hostId);
+                    if (h != null && !audience().contains(h)) {
+                        msg().send(h, "cancelled-min", "count", String.valueOf(entries.size()), "min", String.valueOf(min));
+                    }
+                    reset();
+                    return;
+                }
+                if (wheelActive) {
+                    scheduleAutoCancel(); // a wheel is still clearing: try again shortly
+                    return;
+                }
+                Player host = hostId == null ? null : Bukkit.getPlayer(hostId);
+                beginCountdown(host); // host offline: null is fine, the wheel spawns at the /gstart spot
+            }, Math.round(closeMinutes * 1200L));
+        }
         int minutes = cfg().getInt("settings.auto-cancel-minutes", 120);
         if (minutes <= 0) {
             return;
@@ -514,13 +653,94 @@ public final class GiveawayManager {
     }
 
     private void cancelAutoCancel() {
+        autoCloseAt = 0;
+        if (autoClose != null) {
+            autoClose.cancel();
+            autoClose = null;
+        }
         if (autoCancel != null) {
             autoCancel.cancel();
             autoCancel = null;
         }
     }
 
+    // ------------------------------------------------------------------ action bar HUD
+
+    /** Shows "Giveaway | Entries: N" above the hotbar to the host and the entrants, refreshed every second. */
+    private void startHud() {
+        stopHud();
+        if (!cfg().getBoolean("hud.enabled", true)) {
+            return;
+        }
+        hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshHud, 0L, 20L);
+    }
+
+    private void refreshHud() {
+        if (hudTask == null) {
+            return;
+        }
+        if (state == State.IDLE) {
+            stopHud();
+            return;
+        }
+        String key = switch (state) {
+            case CLOSING -> "hud-closing";                                 // /gclose countdown: last chance to join
+            case SPINNING -> wheelSpinning ? "hud-spinning" : "hud-locked"; // locked during the delay, then spinning
+            default -> "hud-open";
+        };
+        Component bar = msg().get(key, "count", testMode ? "TEST" : String.valueOf(entries.size()), "seconds", String.valueOf(closingLeft));
+        Player host = hostId == null ? null : Bukkit.getPlayer(hostId);
+        boolean hostTimer = host != null && !testMode && state == State.OPEN && autoCloseAt > 0;
+        for (Player p : hudViewers()) {
+            if (hostTimer && p.equals(host)) {
+                continue; // the host gets the timer version below
+            }
+            p.sendActionBar(bar);
+        }
+        if (hostTimer) {
+            long left = Math.max(0, (autoCloseAt - System.currentTimeMillis() + 999) / 1000);
+            String time = (left / 60) + ":" + String.format("%02d", left % 60);
+            host.sendActionBar(msg().get("hud-host-open", "count", String.valueOf(entries.size()), "time", time));
+        }
+    }
+
+    /** Only players who joined the giveaway see the bar (the host only if hud.show-host is on). */
+    private Collection<Player> hudViewers() {
+        Set<Player> set = new LinkedHashSet<>();
+        for (UUID id : entries.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                set.add(p);
+            }
+        }
+        if ((testMode || cfg().getBoolean("hud.show-host", false) || cfg().getDouble("settings.auto-close-minutes", 1) > 0) && hostId != null) {
+            Player host = Bukkit.getPlayer(hostId);
+            if (host != null) {
+                set.add(host);
+            }
+        }
+        return set;
+    }
+
+    private void stopHud() {
+        if (hudTask != null) {
+            hudTask.cancel();
+            hudTask = null;
+            for (Player p : hudViewers()) {
+                p.sendActionBar(Component.empty()); // clears the last message right away
+            }
+        }
+    }
+
     private void reset() {
+        stopHud();
+        Heads.clearCache();
+        wheelSpinning = false;
+        testMode = false;
+        testerId = null;
+        testBlock = null;
+        testBeam = null;
+        fakeIds.clear();
         if (countdown != null) {
             countdown.cancel();
             countdown = null;
@@ -533,6 +753,7 @@ public final class GiveawayManager {
         prize = "";
         runner = null;
         origin = null;
+        startSpot = null;
     }
 
     private void log(String line) {

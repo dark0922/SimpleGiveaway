@@ -3,14 +3,16 @@
 # The plugin keeps this file up to date: missing settings are added and old default values are refreshed
 # on startup (a backup is made first). Settings you changed are never overwritten.
 
-config-version: 4
+config-version: 14
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this
-  countdown-seconds: 5        # the 5 4 3 2 1 before entries lock
+  countdown-seconds: 3        # /gclose: how many seconds players still have to join (3 2 1), then entries lock
+  countdown-interval-ticks: 20 # time between each countdown number (20 ticks = 1 second)
   lock-delay-ticks: 30        # pause between "Entries Locked" and the spin (20 ticks = 1s)
   spin-seconds: 8
   despawn-delay-seconds: 6    # how long the wheel stays after it lands
+  auto-close-minutes: 1       # if nobody runs /gclose, the queue closes itself after this long (0 = never). Needs the host online and enough entries
   auto-cancel-minutes: 120    # cancels a forgotten open giveaway; 0 = never
   bedrock-prefix: "."         # stripped from Bedrock names in announcements
 
@@ -30,6 +32,8 @@ wheel:
 effects:
   title: true                 # title screen for participants + host
   sounds: true                # ticks and fanfare for participants + host
+  countdown-sound: block.note_block.hat   # ticks once per countdown number after /gclose (empty = none)
+  lock-sound: entity.villager.trade       # plays when the queue locks (the villager trade sound)
   fireworks: true             # visible to everyone nearby, never damages
   firework-count: 5
   beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = no beams at all
@@ -58,6 +62,10 @@ center-blocks:
     scale: 1.0
     sound: entity.guardian.attack
 
+hud:
+  enabled: true               # action bar above the hotbar for players who joined the giveaway (Entries / Locked / Spinning Wheel!)
+  show-host: false            # true = the host sees it too (the host cannot join their own giveaway)
+
 log:
   enabled: true               # plugins/SimpleGiveaway/giveaways.log
 
@@ -69,7 +77,12 @@ messages:
   already-running: "<prefix><red>A giveaway is already running."
   start-broadcast: "<prefix><yellow>Giveaway for <white><prize></white> has started! Type <gold>/genter</gold> to enter the giveaway."
   start-broadcast-noprize: "<prefix><yellow>A giveaway has started! Type <gold>/genter</gold> to enter the giveaway."
-  entered: "<prefix><green>You entered the giveaway! (<count> entries)"
+  entered: "<prefix><green>You have entered the giveaway!"
+  hud-open: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"
+  hud-closing: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <yellow>Closing in <seconds></yellow> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"
+  hud-host-open: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold> <dark_gray>|</dark_gray> <yellow>Auto-spin in <time></yellow>"
+  hud-locked: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <red>Locked</red>"
+  hud-spinning: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gold>Spinning Wheel!</gold>"
   withdrew: "<prefix><yellow>You left the giveaway."
   already-entered: "<prefix><red>You're already in this giveaway."
   not-entered: "<prefix><red>You haven't entered this giveaway."
@@ -89,6 +102,8 @@ messages:
   winner-offline: "<prefix><red><winner> won but is offline. <gray>Your call: wait for them, or start a new giveaway."
   test-winner: "<prefix><gray>Test winner: <winner> (a fake player, so there is no prize to hand out)."
   cancelled: "<prefix><red>The giveaway was cancelled."
+  cancelled-min: "<prefix><red>Giveaway cancelled: not enough entries (<count>/<min>)."
+  host-missed-winner: "<prefix><yellow><winner> has won the previous giveaway."
   cancelled-auto: "<prefix><red>The giveaway was cancelled automatically because it ran too long."
   removed: "<prefix><yellow>Removed <player> from the giveaway."
   unknown-player: "<prefix><red><player> isn't in this giveaway."
@@ -101,5 +116,7 @@ messages:
   beam-set: "<prefix><green>Beam style set to <yellow><beam><green>."
   block-set: "<prefix><green>Middle block set to <yellow><block><green>."
   reloaded: "<prefix><green>Config reloaded."
-  test-started: "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."
+  test-started: "<prefix><gray>Test giveaway with <count> fake entrants. Same HUD, countdown, lock and wheel as a real /gclose (only you see it)."
+  test-busy: "<prefix><red>A test is already running. Wait for it to finish (or /gcancel)."
+  wheel-busy: "<prefix><red>A wheel is still spinning or clearing. Wait a few seconds."
   help: "<prefix><gold>Giveaway commands<newline><yellow>/gstart [prize]<gray> start | <yellow>/genter<gray> enter | <yellow>/gwithdraw<gray> leave | <yellow>/gstatus<newline><yellow>/gclose<gray> lock + spin | <yellow>/gcancel<gray> | <yellow>/gremove <player>"
