@@ -3,7 +3,7 @@
 # The plugin keeps this file up to date: missing settings are added and old default values are refreshed
 # on startup (a backup is made first). Settings you changed are never overwritten.
 
-config-version: 15
+config-version: 17
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this
@@ -33,9 +33,13 @@ effects:
   title: true                 # title screen for participants + host
   sounds: true                # ticks and fanfare for participants + host
   countdown-sound: block.note_block.hat   # ticks once per countdown number after /gclose (empty = none)
-  lock-sound: entity.villager.trade       # plays when the queue locks (the villager trade sound)
-  fireworks: true             # visible to everyone nearby, never damages
-  firework-count: 5
+  join-sound: entity.player.levelup       # plays to the player who just joined (XP level-up ding)
+  lock-sound: block.chest.locked          # plays to everyone in it when the queue locks
+  win-sound: entity.villager.celebrate    # the winner hears this (happy villager)
+  lose-sound: entity.wolf.whine           # everyone else who entered hears this
+  host-sound: ui.toast.challenge_complete # the host's fanfare when the winner is announced
+  fireworks: true             # a staggered show around the wheel: different colors, shapes and heights (visible to everyone nearby, never damages)
+  firework-count: 12          # rockets in the show (plus a 3-rocket finale)
   beam-seconds: 2             # beam stays locked on the winning head this long after the wheel lands; 0 = no beams at all
   beam-lock-progress: 0.8     # when the beam stops hopping and locks on the winner (0.8 = last 20% of the spin)
 
@@ -95,10 +99,11 @@ messages:
   closing: "<prefix><yellow>Giveaway Entry Closing in <gold><seconds></gold>!"
   locked: "<prefix><green>All Entries are Locked! Good Luck!"
   spinning: "<prefix><gold><bold>Spinning Wheel NOW!"
-  win-title: "<gold><bold><winner> won!"
-  win-subtitle: "<yellow><prize>"
-  win-chat: "<prefix><gold>Congrats <winner>! <winner> won <prize>!"
-  win-chat-noprize: "<prefix><gold>Congrats <winner>! <winner> won!"
+  win-title: "<gold>✦ <gradient:#FFE259:#FFA751><bold><winner></bold></gradient> <gold>✦"
+  win-subtitle: "<gray>has won <yellow><prize></yellow>"
+  win-subtitle-noprize: "<gray>is the giveaway winner!"
+  win-chat: "<prefix><gold>✦ <yellow><winner></yellow> won <white><prize></white>! Congratulations! ✦"
+  win-chat-noprize: "<prefix><gold>✦ <yellow><winner></yellow> won the giveaway! Congratulations! ✦"
   host-note: "<prefix><gray><winner> won. Give them the prize."
   winner-offline: "<prefix><red><winner> won but is offline. <gray>Your call: wait for them, or start a new giveaway."
   test-winner: "<prefix><gray>Test winner: <winner> (a fake player, so there is no prize to hand out)."
@@ -117,6 +122,7 @@ messages:
   beam-set: "<prefix><green>Beam style set to <yellow><beam><green>."
   block-set: "<prefix><green>Middle block set to <yellow><block><green>."
   reloaded: "<prefix><green>Config reloaded."
+  test-sounds: "<prefix><gray>Sound preview: you will hear the winner sound, then the loser sound."
   test-started: "<prefix><gray>Test giveaway with <count> fake entrants. Same HUD, countdown, lock and wheel as a real /gclose (only you see it)."
   test-busy: "<prefix><red>A test is already running. Wait for it to finish (or /gcancel)."
   wheel-busy: "<prefix><red>A wheel is still spinning or clearing. Wait a few seconds."

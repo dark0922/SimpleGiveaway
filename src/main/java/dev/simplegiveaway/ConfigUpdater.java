@@ -30,7 +30,9 @@ public final class ConfigUpdater {
             Map.entry("wheel.distance", List.of(5.0, 11.0, 13.0, 16.0)),
             Map.entry("wheel.height", List.of(3.0)),
             Map.entry("settings.countdown-seconds", List.of(5)),
-            Map.entry("settings.auto-close-minutes", List.of(2, 2.0)));
+            Map.entry("settings.auto-close-minutes", List.of(2, 2.0)),
+            Map.entry("effects.firework-count", List.of(5)),
+            Map.entry("effects.lock-sound", List.of("entity.villager.trade")));
 
     /** Messages whose default text changed: key -> the old default texts. */
     private static final Map<String, List<String>> OLD_MESSAGES = Map.of(
@@ -41,6 +43,10 @@ public final class ConfigUpdater {
                     "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries:</gray> <gold><count></gold>"),
             "messages.hud-locked", List.of(
                     "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <green>Entries Locked</green> <dark_gray>|</dark_gray> <gray>Entries:</gray> <gold><count></gold>"),
+            "messages.win-title", List.of("<gold><bold><winner> won!"),
+            "messages.win-subtitle", List.of("<yellow><prize>"),
+            "messages.win-chat", List.of("<prefix><gold>Congrats <winner>! <winner> won <prize>!"),
+            "messages.win-chat-noprize", List.of("<prefix><gold>Congrats <winner>! <winner> won!"),
             "messages.test-started", List.of(
                     "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."));
 

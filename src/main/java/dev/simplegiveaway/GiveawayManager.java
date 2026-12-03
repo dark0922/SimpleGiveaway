@@ -130,6 +130,7 @@ public final class GiveawayManager {
             Heads.prefetch(List.of(joined)); // joined during the countdown: start loading the skin now
         }
         msg().send(player, "entered", "count", String.valueOf(entries.size()));
+        playTo(player, "effects.join-sound", 1.0f); // XP level-up ding, only for the player who joined
         refreshHud();
     }
 
@@ -491,7 +492,7 @@ public final class GiveawayManager {
         boolean hasPrize = !prizeText.isEmpty();
         Component chat = msg().get(hasPrize ? "win-chat" : "win-chat-noprize", "winner", name, "prize", prizeText);
         Component title = msg().get("win-title", "winner", name, "prize", prizeText);
-        Component subtitle = hasPrize ? msg().get("win-subtitle", "winner", name, "prize", prizeText) : Component.empty();
+        Component subtitle = msg().get(hasPrize ? "win-subtitle" : "win-subtitle-noprize", "winner", name, "prize", prizeText);
         Title screen = Title.title(title, subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(5), Duration.ofSeconds(1)));
 
@@ -500,8 +501,17 @@ public final class GiveawayManager {
             if (cfg().getBoolean("effects.title", true)) {
                 p.showTitle(screen);
             }
-            if (cfg().getBoolean("effects.sounds", true)) {
-                p.playSound(p.getLocation(), "ui.toast.challenge_complete", SoundCategory.MASTER, 1f, 1f);
+            // winner: happy villager, everyone else who entered: sad wolf, the host: the fanfare
+            String soundKey = p.getUniqueId().equals(winner.uuid()) ? "effects.win-sound"
+                    : entries.containsKey(p.getUniqueId()) ? "effects.lose-sound" : "effects.host-sound";
+            playTo(p, soundKey, 1.0f);
+        }
+        if (testMode && testerId != null) { // fake entrants can't hear anything, so preview both sounds for the tester
+            Player tester = Bukkit.getPlayer(testerId);
+            if (tester != null) {
+                tester.sendMessage(msg().get("test-sounds"));
+                Bukkit.getScheduler().runTaskLater(plugin, () -> playTo(tester, "effects.win-sound", 1.0f), 30L);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> playTo(tester, "effects.lose-sound", 1.0f), 70L);
             }
         }
 
@@ -522,28 +532,83 @@ public final class GiveawayManager {
         }
     }
 
+    /** One look for a rocket: effect layers (type + colors) and an optional fade. Creeper faces and huge balls are left out on purpose. */
+    private record Look(FireworkEffect.Type type, Color[] colors, Color[] fade, boolean trail, boolean flicker) {
+        FireworkEffect effect() {
+            return FireworkEffect.builder().with(type).withColor(colors).withFade(fade).trail(trail).flicker(flicker).build();
+        }
+    }
+
+    private static final Color PINK = Color.fromRGB(255, 105, 180);
+    private static final Color GOLD = Color.fromRGB(255, 200, 40);
+    private static final Color TEAL = Color.fromRGB(0, 200, 190);
+    private static final Color SKY = Color.fromRGB(90, 170, 255);
+    private static final Color LIME = Color.fromRGB(150, 255, 80);
+
+    private static final List<Look[]> SHOWS = List.of(
+            new Look[]{new Look(FireworkEffect.Type.BURST, new Color[]{GOLD, Color.ORANGE}, new Color[]{Color.WHITE}, true, true)},
+            new Look[]{new Look(FireworkEffect.Type.STAR, new Color[]{Color.RED, Color.ORANGE}, new Color[]{Color.YELLOW}, false, true)},
+            new Look[]{new Look(FireworkEffect.Type.BALL, new Color[]{Color.GREEN, LIME}, new Color[]{Color.WHITE}, false, false)},
+            new Look[]{new Look(FireworkEffect.Type.STAR, new Color[]{TEAL, Color.AQUA}, new Color[]{SKY}, true, false)},
+            new Look[]{new Look(FireworkEffect.Type.BURST, new Color[]{Color.PURPLE, Color.FUCHSIA}, new Color[]{Color.WHITE}, true, false)},
+            new Look[]{new Look(FireworkEffect.Type.BALL, new Color[]{Color.WHITE, Color.SILVER}, new Color[]{Color.GRAY}, false, true)},
+            new Look[]{new Look(FireworkEffect.Type.STAR, new Color[]{PINK, Color.FUCHSIA}, new Color[]{Color.WHITE}, true, true)},
+            // two-layer rockets: a wide burst with a bright sparkle inside
+            new Look[]{new Look(FireworkEffect.Type.BURST, new Color[]{GOLD}, new Color[]{Color.ORANGE}, true, false),
+                    new Look(FireworkEffect.Type.STAR, new Color[]{Color.WHITE}, new Color[]{Color.YELLOW}, false, true)},
+            new Look[]{new Look(FireworkEffect.Type.BALL, new Color[]{Color.AQUA}, new Color[]{Color.BLUE}, true, false),
+                    new Look(FireworkEffect.Type.BURST, new Color[]{Color.WHITE}, new Color[]{SKY}, false, true)});
+
+    /**
+     * A staggered show: rockets launch from a wide ring around the wheel, in waves, with different flight
+     * lengths (power 1-3) so they burst at different heights, and different colors and shapes.
+     */
     private void fireworks(Location where) {
         if (!cfg().getBoolean("effects.fireworks", true)) {
             return;
         }
         World world = where.getWorld();
-        int count = cfg().getInt("effects.firework-count", 5);
+        if (world == null) {
+            return;
+        }
+        int count = Math.max(1, cfg().getInt("effects.firework-count", 12));
         ThreadLocalRandom random = ThreadLocalRandom.current();
+        double radius = cfg().getDouble("wheel.radius", 7.0);
         for (int i = 0; i < count; i++) {
-            Location loc = where.clone().add(random.nextDouble(-3, 3), random.nextDouble(-1, 2), random.nextDouble(-3, 3));
-            Firework firework = world.spawn(loc, Firework.class);
-            FireworkMeta meta = firework.getFireworkMeta();
-            meta.addEffect(FireworkEffect.builder()
-                    .with(FireworkEffect.Type.BALL_LARGE)
-                    .withColor(Color.YELLOW, Color.ORANGE)
-                    .withFade(Color.WHITE)
-                    .flicker(true)
-                    .trail(true)
-                    .build());
-            meta.setPower(0);
-            firework.setFireworkMeta(meta);
-            firework.getPersistentDataContainer().set(plugin.fireworkKey(), PersistentDataType.BYTE, (byte) 1);
-            Bukkit.getScheduler().runTaskLater(plugin, firework::detonate, 2L + i * 4L);
+            long delay = 2L + i * 5L + random.nextInt(4);            // spread over a few seconds
+            int power = new int[]{1, 1, 2, 2, 2, 3}[random.nextInt(6)]; // short, medium and tall flights
+            double angle = random.nextDouble(0, Math.PI * 2);
+            double dist = radius + random.nextDouble(2, 9);          // outside the wheel, near and far
+            Look[] look = SHOWS.get(random.nextInt(SHOWS.size()));
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                double x = where.getX() + Math.cos(angle) * dist;
+                double z = where.getZ() + Math.sin(angle) * dist;
+                double y = Math.min(world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1, where.getY() - 2);
+                Firework firework = world.spawn(new Location(world, x, y, z), Firework.class);
+                FireworkMeta meta = firework.getFireworkMeta();
+                for (Look l : look) {
+                    meta.addEffect(l.effect());
+                }
+                meta.setPower(power);
+                firework.setFireworkMeta(meta);
+                firework.getPersistentDataContainer().set(plugin.fireworkKey(), PersistentDataType.BYTE, (byte) 1);
+            }, delay);
+        }
+        // Finale: three gold bursts close together, right as the show ends.
+        long finale = 2L + count * 5L + 12L;
+        for (int k = 0; k < 3; k++) {
+            final int n = k;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                double a = n * (Math.PI * 2 / 3);
+                Location at = new Location(world, where.getX() + Math.cos(a) * (radius + 3), where.getY() - 2, where.getZ() + Math.sin(a) * (radius + 3));
+                Firework firework = world.spawn(at, Firework.class);
+                FireworkMeta meta = firework.getFireworkMeta();
+                meta.addEffect(FireworkEffect.builder().with(FireworkEffect.Type.BURST).withColor(GOLD, Color.ORANGE)
+                        .withFade(Color.WHITE).trail(true).flicker(true).build());
+                meta.setPower(1);
+                firework.setFireworkMeta(meta);
+                firework.getPersistentDataContainer().set(plugin.fireworkKey(), PersistentDataType.BYTE, (byte) 1);
+            }, finale + n * 3L);
         }
     }
 
@@ -596,6 +661,17 @@ public final class GiveawayManager {
             }
         }
         return set;
+    }
+
+    /** Plays a configured sound to one player (respects effects.sounds; empty = none). */
+    private void playTo(Player p, String path, float pitch) {
+        if (!cfg().getBoolean("effects.sounds", true)) {
+            return;
+        }
+        String sound = cfg().getString(path, "");
+        if (sound != null && !sound.isBlank()) {
+            p.playSound(p.getLocation(), sound, SoundCategory.MASTER, 1f, pitch);
+        }
     }
 
     private void playAudience(String path, float pitch) {
