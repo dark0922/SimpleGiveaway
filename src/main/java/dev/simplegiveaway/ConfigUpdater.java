@@ -47,6 +47,9 @@ public final class ConfigUpdater {
             "messages.win-subtitle", List.of("<yellow><prize>"),
             "messages.win-chat", List.of("<prefix><gold>Congrats <winner>! <winner> won <prize>!"),
             "messages.win-chat-noprize", List.of("<prefix><gold>Congrats <winner>! <winner> won!"),
+            "messages.hud-closing", List.of(
+                    "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <yellow>Closing in <seconds></yellow> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"),
+            "messages.closing", List.of("<prefix><yellow>Giveaway Entry Closing in <gold><seconds></gold>!"),
             "messages.test-started", List.of(
                     "<prefix><gray>Test giveaway with <count> fake entrants. It runs the exact same wheel as a real /gclose."));
 

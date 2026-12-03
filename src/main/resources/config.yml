@@ -3,7 +3,7 @@
 # The plugin keeps this file up to date: missing settings are added and old default values are refreshed
 # on startup (a backup is made first). Settings you changed are never overwritten.
 
-config-version: 17
+config-version: 20
 
 settings:
   minimum-entries: 2          # /gclose fails (giveaway stays open) below this
@@ -81,11 +81,14 @@ messages:
   no-giveaway: "<prefix><red>There is no giveaway running."
   already-running: "<prefix><red>A giveaway is already running."
   start-broadcast: "<prefix><yellow>Giveaway for <white><prize></white> has started! Type <gold>/genter</gold> to enter the giveaway."
+  closing: "<prefix><yellow>Giveaway entries are closing! Type <gold>/genter</gold> now to join before they lock."
+  spinning: "<prefix><gold><bold>Spinning Wheel NOW!</bold></gold>"
   start-broadcast-noprize: "<prefix><yellow>A giveaway has started! Type <gold>/genter</gold> to enter the giveaway."
   entered: "<prefix><green>You have entered the giveaway!"
   hud-open: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"
-  hud-closing: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <yellow>Closing in <seconds></yellow> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"
+  hud-closing: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <red>Closing</red> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold>"
   hud-host-open: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gray>Entries</gray> <gold><count></gold> <dark_gray>|</dark_gray> <yellow>Auto-spin in <time></yellow>"
+  hud-winner: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gold>Winner</gold> <white><winner></white>"
   hud-locked: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <red>Locked</red>"
   hud-spinning: "<aqua>Giveaway</aqua> <dark_gray>|</dark_gray> <gold>Spinning Wheel!</gold>"
   withdrew: "<prefix><yellow>You left the giveaway."
@@ -96,14 +99,9 @@ messages:
   not-enough: "<prefix><red>Not enough entries to start (<count>/<min>). The giveaway stays open."
   lock-failed: "<prefix><red>Giveaway failed to start: not enough entries (<count>/<min>). Entries are open again."
   too-late: "<prefix><red>It's too late to do that."
-  closing: "<prefix><yellow>Giveaway Entry Closing in <gold><seconds></gold>!"
-  locked: "<prefix><green>All Entries are Locked! Good Luck!"
-  spinning: "<prefix><gold><bold>Spinning Wheel NOW!"
   win-title: "<gold>✦ <gradient:#FFE259:#FFA751><bold><winner></bold></gradient> <gold>✦"
   win-subtitle: "<gray>has won <yellow><prize></yellow>"
   win-subtitle-noprize: "<gray>is the giveaway winner!"
-  win-chat: "<prefix><gold>✦ <yellow><winner></yellow> won <white><prize></white>! Congratulations! ✦"
-  win-chat-noprize: "<prefix><gold>✦ <yellow><winner></yellow> won the giveaway! Congratulations! ✦"
   host-note: "<prefix><gray><winner> won. Give them the prize."
   winner-offline: "<prefix><red><winner> won but is offline. <gray>Your call: wait for them, or start a new giveaway."
   test-winner: "<prefix><gray>Test winner: <winner> (a fake player, so there is no prize to hand out)."

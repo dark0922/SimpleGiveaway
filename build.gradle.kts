@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.simplegiveaway"
-version = "1.5.1"
+version = "1.5.4"
 
 repositories {
     mavenCentral()

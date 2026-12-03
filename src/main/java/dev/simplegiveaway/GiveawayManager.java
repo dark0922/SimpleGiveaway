@@ -232,7 +232,6 @@ public final class GiveawayManager {
             @Override
             public void run() {
                 if (left > 0) {
-                    sendAudience("closing", "seconds", String.valueOf(left));
                     // ticking: gets a little higher as the countdown runs out
                     playAudience("effects.countdown-sound", 1.0f + (seconds - left) * 0.25f);
                     closingLeft = left;
@@ -244,7 +243,14 @@ public final class GiveawayManager {
                 }
             }
         };
-        ticker.run(); // the first countdown message goes out in the same instant as the command
+        // One chat notice that entries are closing (everyone, so last people can still join); the HUD shows "Closing".
+        Component closeNotice = msg().get("closing", "seconds", String.valueOf(seconds));
+        if (testMode && player != null) {
+            player.sendMessage(closeNotice);
+        } else {
+            Bukkit.broadcast(closeNotice);
+        }
+        ticker.run(); // the first tick (sound + HUD) goes out in the same instant as the command
         countdown = ticker.runTaskTimer(plugin, interval, interval);
     }
 
@@ -362,7 +368,6 @@ public final class GiveawayManager {
         state = State.SPINNING; // entries are locked from here on
         refreshHud();           // action bar switches to "Locked" in the same instant as the chat message
         Heads.prefetch(entries.values());
-        sendAudience("locked");
         playAudience("effects.lock-sound", 1.0f); // villager trade "hmm-hm" when the queue locks
         long delay = Math.max(1L, cfg().getLong("settings.lock-delay-ticks", 30L));
         Bukkit.getScheduler().runTaskLater(plugin, this::spin, delay);
@@ -440,9 +445,14 @@ public final class GiveawayManager {
                 info.accept(report);
             }
 
+            // Chat tells everyone the wheel is spinning (a test only tells the tester); the HUD shows it to entrants.
             Component spinning = msg().get("spinning");
-            for (Player p : audience.get()) {
-                p.sendMessage(spinning);
+            if (testMode) {
+                for (Player p : audience.get()) {
+                    p.sendMessage(spinning);
+                }
+            } else {
+                Bukkit.broadcast(spinning);
             }
 
             boolean sounds = cfg().getBoolean("effects.sounds", true);
@@ -491,14 +501,12 @@ public final class GiveawayManager {
         stopHud();
         String name = displayName(winner);
         boolean hasPrize = !prizeText.isEmpty();
-        Component chat = msg().get(hasPrize ? "win-chat" : "win-chat-noprize", "winner", name, "prize", prizeText);
         Component title = msg().get("win-title", "winner", name, "prize", prizeText);
         Component subtitle = msg().get(hasPrize ? "win-subtitle" : "win-subtitle-noprize", "winner", name, "prize", prizeText);
         Title screen = Title.title(title, subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(5), Duration.ofSeconds(1)));
 
         for (Player p : audience) {
-            p.sendMessage(chat);
             if (cfg().getBoolean("effects.title", true)) {
                 p.showTitle(screen);
             }
@@ -507,6 +515,7 @@ public final class GiveawayManager {
                     : entries.containsKey(p.getUniqueId()) ? "effects.lose-sound" : "effects.host-sound";
             playTo(p, soundKey, 1.0f);
         }
+        showWinnerHud(audience, name);
         if (testMode && testerId != null) { // fake entrants can't hear anything, so preview both sounds for the tester
             Player tester = Bukkit.getPlayer(testerId);
             if (tester != null) {
@@ -662,6 +671,31 @@ public final class GiveawayManager {
             }
         }
         return set;
+    }
+
+    /** The HUD shows the winner for a few seconds while the title is on screen, then clears. */
+    private void showWinnerHud(Collection<Player> audience, String name) {
+        if (!cfg().getBoolean("hud.enabled", true)) {
+            return;
+        }
+        List<Player> viewers = new ArrayList<>(audience);
+        Component bar = msg().get("hud-winner", "winner", name);
+        for (int tick = 0; tick <= 80; tick += 40) { // action bars fade after ~3s, so refresh it
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                for (Player p : viewers) {
+                    if (p.isOnline()) {
+                        p.sendActionBar(bar);
+                    }
+                }
+            }, tick);
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (Player p : viewers) {
+                if (p.isOnline()) {
+                    p.sendActionBar(Component.empty());
+                }
+            }
+        }, 130L);
     }
 
     /** Plays a configured sound to one player (respects effects.sounds; empty = none). */
