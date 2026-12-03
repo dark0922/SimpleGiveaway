@@ -79,8 +79,8 @@ public final class ConfigUpdater {
                 }
             }
             for (Map.Entry<String, List<String>> e : OLD_MESSAGES.entrySet()) {
-                String current = cfg.getString(e.getKey());
-                if (current != null && e.getValue().contains(current) && defaults.isSet(e.getKey())) {
+                String currentText = cfg.getString(e.getKey());
+                if (currentText != null && e.getValue().contains(currentText) && defaults.isSet(e.getKey())) {
                     cfg.set(e.getKey(), defaults.get(e.getKey()));
                     notes.add("Updated " + e.getKey() + " to the new wording");
                 }
