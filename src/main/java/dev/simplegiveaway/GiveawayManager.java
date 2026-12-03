@@ -150,6 +150,22 @@ public final class GiveawayManager {
         refreshHud();
     }
 
+    /** For /giveaway: {state, host, prize, entries} of the active giveaway, or null when there is none (a test is only visible to its tester). */
+    public String[] statusInfo(CommandSender viewer) {
+        if (state == State.IDLE) {
+            return null;
+        }
+        if (testMode && !(viewer instanceof Player p && p.getUniqueId().equals(testerId))) {
+            return null;
+        }
+        String friendly = switch (state) {
+            case OPEN -> "Entries open";
+            case CLOSING -> "Closing";
+            default -> "Locked";
+        };
+        return new String[]{friendly, hostName, prize.isEmpty() ? "-" : prize, testMode ? "TEST" : String.valueOf(entries.size())};
+    }
+
     public void status(CommandSender sender) {
         if (state == State.IDLE) {
             msg().send(sender, "no-giveaway");

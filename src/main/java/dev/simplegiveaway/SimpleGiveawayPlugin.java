@@ -30,7 +30,7 @@ public final class SimpleGiveawayPlugin extends JavaPlugin {
                 + String.join(", ", CenterBlock.keys(this, getConfig())));
 
         GiveawayCommand handler = new GiveawayCommand(this);
-        for (String name : List.of("giveaway", "gstart", "genter", "gwithdraw", "gstatus", "gclose", "gcancel", "gremove")) {
+        for (String name : List.of("giveaway", "gstart", "genter", "gwithdraw", "gstatus", "gclose", "gcancel", "gremove", "gtest")) {
             PluginCommand command = getCommand(name);
             if (command != null) {
                 command.setExecutor(handler);

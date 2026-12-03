@@ -8,7 +8,7 @@ softdepend: [floodgate, Geyser-Spigot]
 commands:
   giveaway:
     description: Giveaway commands
-    usage: /giveaway <start|enter|withdraw|status|close|cancel|remove|reload|hud|test|block|beam>
+    usage: /giveaway [help|enter|withdraw|status|start|close|cancel|remove|test|beam|block|hud|reload]
   gstart:
     description: Start a giveaway (optional prize text)
     usage: /gstart [prize text]
@@ -27,6 +27,9 @@ commands:
   gcancel:
     description: Cancel the current giveaway
     usage: /gcancel
+  gtest:
+    description: Test the whole giveaway with fake entrants (same as /giveaway test)
+    usage: /gtest [entries] [beam]
   gremove:
     description: Remove a player from the giveaway
     usage: /gremove <player>

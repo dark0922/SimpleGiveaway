@@ -23,7 +23,8 @@ public final class GiveawayCommand implements TabExecutor {
             "gstatus", "status",
             "gclose", "close",
             "gcancel", "cancel",
-            "gremove", "remove");
+            "gremove", "remove",
+            "gtest", "test");
 
     private final SimpleGiveawayPlugin plugin;
 
@@ -41,7 +42,7 @@ public final class GiveawayCommand implements TabExecutor {
         String[] rest;
         if (name.equals("giveaway")) {
             if (args.length == 0) {
-                msg.send(sender, "help");
+                Help.show(sender, manager, null);
                 return true;
             }
             sub = args[0].toLowerCase(Locale.ROOT);
@@ -93,6 +94,8 @@ public final class GiveawayCommand implements TabExecutor {
                 }
                 manager.remove(sender, rest[0]);
             }
+            case "help", "?" -> Help.show(sender, manager, rest.length > 0 ? rest[0] : null);
+            case "utilities", "utils" -> Help.show(sender, manager, "2");
             case "hud" -> {
                 if (!has(sender, "giveaway.admin")) return true;
                 manager.hudDiagnostics(sender);
@@ -168,7 +171,7 @@ public final class GiveawayCommand implements TabExecutor {
                 plugin.saveConfig();
                 msg.send(sender, "block-set", "block", key);
             }
-            default -> msg.send(sender, "help");
+            default -> Help.show(sender, manager, null);
         }
         return true;
     }
@@ -184,8 +187,16 @@ public final class GiveawayCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         String name = command.getName().toLowerCase(Locale.ROOT);
+        if (name.equals("gtest")) { // /gtest <entries> [beam] completes like /giveaway test <entries> [beam]
+            name = "giveaway";
+            String[] shifted = new String[args.length + 1];
+            shifted[0] = "test";
+            System.arraycopy(args, 0, shifted, 1, args.length);
+            args = shifted;
+        }
         List<String> out = new ArrayList<>();
         if (name.equals("giveaway") && args.length == 1) {
+            out.add("help");
             out.add("enter");
             out.add("withdraw");
             out.add("status");
@@ -198,6 +209,7 @@ public final class GiveawayCommand implements TabExecutor {
             if (sender.hasPermission("giveaway.admin")) {
                 out.add("reload");
                 out.add("hud");
+                out.add("utilities");
                 out.add("test");
                 out.add("block");
                 out.add("beam");
