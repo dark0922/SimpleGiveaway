@@ -319,6 +319,7 @@ public final class GiveawayManager {
             Heads.markNoLookup(fake.uuid());
             entries.put(fake.uuid(), fake);
         }
+        state = State.OPEN; // must not stay IDLE or the HUD stops itself right away
         testMode = true;
         testerId = player.getUniqueId();
         testBlock = blockKey;
